@@ -8,8 +8,8 @@ android {
         applicationId "com.megaschedule.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 2
-        versionName "0.2.0"
+        versionCode 3
+        versionName "0.3.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -23,6 +23,9 @@ android {
             applicationIdSuffix ".portaldev"
         }
         release {
+            // Personal sideload builds are signed with the local debug key so they
+            // upgrade in place over the previously installed debug-signed Kairo.
+            signingConfig signingConfigs.debug
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

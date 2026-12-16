@@ -7,10 +7,11 @@
 - **Android**: Capacitor Android project in `android/` (AGP 8.2.1, Gradle 8.7,
   compileSdk/targetSdk 34, minSdk 22). Native code is Java; Capacitor plugins are
   registered in `MainActivity.onCreate` before `super.onCreate`.
-- **No web test runner** was in the repo; `npm run test:portal` now bundles
-  `src/lib/portalImport.test.ts` with the existing `esbuild` binary and runs it
-  with Node's built-in `node:test` (no new dependencies). Android has JUnit 4
-  (`app/src/test`).
+- **No web test runner** was in the repo; `npm run test:web` bundles
+  `src/lib/portalImport.test.ts` and `src/lib/gpa.test.ts` with the existing
+  `esbuild` binary and runs them with Node's built-in `node:test` (no new
+  dependencies). `test:portal` / `test:gpa` run one suite each. Android has
+  JUnit 4 (`app/src/test`).
 
 ## Build / test commands (Windows PowerShell)
 
@@ -20,7 +21,7 @@ $env:JAVA_HOME = 'C:\Users\lenovo\.jdks\jbr-17.0.14'   # JDK 17 required by AGP 
 # Web
 npm ci
 npm run typecheck
-npm run test:portal   # pure portal-import mapping tests (node:test via esbuild)
+npm run test:web      # pure unit tests (portal-import mapping + GPA maths) via esbuild + node:test
 npm run build
 
 # Android unit tests + debug APK
@@ -90,6 +91,13 @@ Findings that differ from / extend the brief:
 - `src/lib/portalImport.ts` + `portalImport.test.ts` — pure mapping helpers
   (portal date/time parsing, slot matching, marks %, mark-import plan,
   deterministic attendance id) and their tests.
+- `src/lib/gpa.ts` — grade bands + `computeGpa` (credit-weighted), `courseGrades`
+  (per-subject letter + points from `markPct`), `currentGpa` (credit-weighted when
+  any graded subject has credits, else plain average of subject points).
+  `src/lib/gpa.test.ts` covers the pure maths.
+- `src/screens/CoursesScreen.tsx` — course list, then a **GPA** section: overall
+  current GPA plus one row per subject with mark %, band letter and grade points
+  (or "no band for this mark" when custom bands don't cover it).
 - `src/screens/PortalScreen.tsx`, `src/screens/PortalSettingsScreen.tsx` — UI.
 - No Convex code is touched; all portal data stays on the device.
 

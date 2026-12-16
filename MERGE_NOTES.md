@@ -15,6 +15,7 @@ No Convex files or schemas were changed. All portal data stays on the device.
 - `e2c78c9` portal: add Portal and settings screens, plugin bridge, Tasks auto-import
 - final commit adds this file.
 - `45a6214` portal: import attendance and marks into Kairo, add test notification (see "Portal data import + notification test" below)
+- `7812d2b` courses: add GPA section with per-subject grade points from marks (see "GPA section" below)
 
 ## Existing files modified
 
@@ -168,5 +169,12 @@ The **Assignments** real capture available before this work was only the empty s
 
 **Still manual / limits**
 - Portal assignments list is still the empty state; non-empty assignment markup remains unsupported (parser stays BROKEN + sample).
-- Courses created by the import have no credits/timetable slots, so GPA stays hidden until the user adds credits/slots.
+- Courses created by the import have no credits/timetable slots; the GPA section added in `7812d2b` shows them as a plain average until credits are added (then credit-weighted).
 - App must be open/visible for imports to run (JS layer, 15 s tick).
+
+## GPA section (`7812d2b`)
+
+- `src/lib/gpa.ts`: `courseGrades(courses, bands)` gives each active course with a `markPct` its band letter + grade points; `currentGpa(courses, bands)` is credit-weighted when any graded subject has credits (same maths as `computeGpa`), otherwise the plain average of subject grade points — so portal-imported subjects without credits still get a GPA. `computeGpa` is unchanged (still used by AI context).
+- `src/screens/CoursesScreen.tsx`: new **GPA** section on the Courses screen: overall current GPA card + one row per subject with mark %, letter and grade points (e.g. `82% · A` → `3.7`). Subjects without a mark show "No mark yet"; a mark that no custom band covers shows "x% · no band for this mark" and is left out of the average.
+- `src/lib/gpa.test.ts`: 6 tests for `courseGrades` / `currentGpa`; `package.json` adds `test:gpa` and `test:web` (runs `test:portal` + `test:gpa`).
+- Verified on device (Infinix, debug build): with the device's custom bands (A+ ≥85 → 4.0 … D- ≥64 → 2.33, no band below 64), the section shows 3.89 overall (6 graded subjects, plain average) and per-subject points; the 30% subject shows "30% · no band for this mark" and `—`. Tests: `test:web` 14/14, Android 37/37, typecheck/build pass.

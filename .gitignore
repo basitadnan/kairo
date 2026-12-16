@@ -18,6 +18,10 @@ android/.idea/
 # Convex local state
 .convex/
 
+# Locally saved portal captures (real personal data, never commit)
+*.mhtml
+/marks.html
+
 .vercel
 
 # Vercel project link metadata

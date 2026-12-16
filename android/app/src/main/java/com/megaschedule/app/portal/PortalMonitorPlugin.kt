@@ -18,6 +18,8 @@ import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
+import com.megaschedule.app.portal.core.Change
+import com.megaschedule.app.portal.core.ChangeKind
 import com.megaschedule.app.portal.core.CourseRef
 import com.megaschedule.app.portal.core.Health
 import com.megaschedule.app.portal.core.Page
@@ -250,6 +252,30 @@ class PortalMonitorPlugin : Plugin() {
         r.put("requested", loginRequested)
         loginRequested = false
         call.resolve(r)
+    }
+
+    /** Posts a sample change alert through the same path real portal changes use. */
+    @PluginMethod
+    fun sendTestNotification(call: PluginCall) {
+        val ctx = context
+        PortalRuntime.init(ctx)
+        if (!PortalNotifier.notificationsEnabled(ctx)) {
+            call.resolve(JSObject().put("posted", false).put("reason", "Notifications are blocked in Android settings"))
+            return
+        }
+        PortalNotifier.notifyChanges(
+            ctx,
+            listOf(
+                Change(
+                    kind = ChangeKind.NEW_ASSIGNMENT,
+                    page = Page.ASSIGNMENTS,
+                    courseId = "test",
+                    courseName = "Kairo test alert",
+                    message = "Test notification — real portal changes arrive like this.",
+                ),
+            ),
+        )
+        call.resolve(JSObject().put("posted", true))
     }
 
     @PluginMethod

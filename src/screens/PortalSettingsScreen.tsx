@@ -110,6 +110,19 @@ export function PortalSettingsScreen() {
     }
   }
 
+  const sendTestNotification = async () => {
+    try {
+      const r = await PortalMonitor.sendTestNotification()
+      if (r.posted) {
+        setNotice({ error: false, text: 'Test notification sent — check your notification shade.' })
+      } else {
+        setNotice({ error: true, text: r.reason || 'Could not post a notification.' })
+      }
+    } catch (e) {
+      setNotice({ error: true, text: errText(e) })
+    }
+  }
+
   const login = async () => {
     try {
       setNotice(null)
@@ -279,7 +292,7 @@ export function PortalSettingsScreen() {
         </Row>
         <Row
           label="Dry run"
-          hint="Log what would change, without sending notifications or adding portal assignments to Tasks."
+          hint="Log what would change, without sending notifications or importing assignments, attendance or marks into Kairo."
         >
           <Switch checked={status.dryRun} onChange={(v) => void patch({ dryRun: v })} label="Dry run" />
         </Row>
@@ -296,11 +309,15 @@ export function PortalSettingsScreen() {
             {status.hasSession ? 'Log in again' : 'Log in'}
           </Button>
         </Row>
-        <Row label="Notifications" hint="Alerts for new absences, marks and assignments.">
+        <Row label="Notifications" hint="Alerts for new absences, marks and assignments. Send test posts one through the same path.">
           <Chip color={status.notificationsEnabled ? 'green' : 'yellow'}>
             {status.notificationsEnabled ? 'Allowed' : 'Blocked'}
           </Chip>
-          {!status.notificationsEnabled && (
+          {status.notificationsEnabled ? (
+            <Button size="sm" variant="soft" onClick={() => void sendTestNotification()}>
+              Send test
+            </Button>
+          ) : (
             <Button size="sm" variant="soft" onClick={() => void askNotifications()}>
               <Bell size={14} aria-hidden /> Enable
             </Button>

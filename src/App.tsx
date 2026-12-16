@@ -15,7 +15,7 @@ import { SettingsScreen } from './screens/SettingsScreen'
 import { MoreScreen } from './screens/MoreScreen'
 import { PortalScreen } from './screens/PortalScreen'
 import { PortalSettingsScreen } from './screens/PortalSettingsScreen'
-import { PortalMonitor, isNativePortal, syncPortalAssignments } from './lib/portal'
+import { PortalMonitor, isNativePortal, syncPortalImports } from './lib/portal'
 
 export default function App() {
   const navigate = useNavigate()
@@ -30,7 +30,7 @@ export default function App() {
         // Native plugin not ready; nothing to open.
       }
     }
-    const sync = () => void syncPortalAssignments()
+    const sync = () => void syncPortalImports()
     const onVis = () => {
       if (document.visibilityState !== 'visible') return
       sync()

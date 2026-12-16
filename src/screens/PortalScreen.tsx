@@ -399,7 +399,8 @@ export function PortalScreen() {
 
         {status.dryRun && (
           <p className="mt-3 rounded-[10px] bg-chip-yellow-bg/50 px-3 py-2 text-xs text-chip-yellow-text">
-            Dry run is on: changes are logged here only — no notifications and no Tasks are added.
+            Dry run is on: changes are logged here only — no notifications and nothing is imported into Tasks, Attendance or
+            Courses.
           </p>
         )}
         {refreshDisabled && status.hasSession && status.enabled && !status.onlyThisDevice && (

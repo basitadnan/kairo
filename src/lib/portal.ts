@@ -1,5 +1,19 @@
 import { Capacitor, registerPlugin } from '@capacitor/core'
-import { db, putNew } from './db'
+import { db, putNew, putUpdate } from './db'
+import { emitLocalChange } from './bus'
+import {
+  computeMarksPct,
+  isPortalAttendanceId,
+  matchSlotFor,
+  normalizeCourseName,
+  parsePortalDate,
+  parsePortalTimeMin,
+  planMarkImport,
+  portalAttendanceId,
+  portalAttendanceStatus,
+  shortHash,
+} from './portalImport'
+import { COURSE_COLORS, type Course } from './types'
 
 export type PortalPage = 'ATTENDANCE' | 'MARKS' | 'ASSIGNMENTS'
 export type PortalHealth =
@@ -88,6 +102,7 @@ interface PortalMonitorPlugin {
   openLogin(): Promise<{ loggedIn: boolean }>
   forgetSession(): Promise<PortalStatus>
   requestNotificationPermission(): Promise<{ granted: boolean }>
+  sendTestNotification(): Promise<{ posted: boolean; reason?: string }>
   consumeLoginRequest(): Promise<{ requested: boolean }>
   openBatterySettings(): Promise<{ opened: boolean }>
   openAppInfo(): Promise<{ opened: boolean }>
@@ -110,58 +125,280 @@ export const PORTAL_PAGES: { page: PortalPage; label: string }[] = [
   { page: 'ASSIGNMENTS', label: 'Assignments' },
 ]
 
-const IMPORTED_KEY = 'portal-imported-assignments'
+const IMPORTED_ASSIGNMENTS_KEY = 'portal-imported-assignments'
+const IMPORTED_MARKS_KEY = 'portal-imported-marks'
+const IMPORTED_COURSES_KEY = 'portal-imported-courses'
+
+export interface PortalImportResult {
+  courses: number
+  assignments: number
+  attendance: number
+  marks: number
+}
+
+const NO_IMPORTS: PortalImportResult = { courses: 0, assignments: 0, attendance: 0, marks: 0 }
 
 let syncing = false
+
+function readJson(key: string, fallback: unknown): unknown {
+  try {
+    const raw = localStorage.getItem(key)
+    return raw ? (JSON.parse(raw) as unknown) : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function readImportedAssignments(): string[] {
+  const parsed = readJson(IMPORTED_ASSIGNMENTS_KEY, [])
+  return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []
+}
+
+function readManagedMarks(): Record<string, number> {
+  const parsed = readJson(IMPORTED_MARKS_KEY, {})
+  const out: Record<string, number> = {}
+  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof v === 'number' && Number.isFinite(v)) out[k] = v
+    }
+  }
+  return out
+}
+
+function readManagedCourses(): Record<string, string> {
+  const parsed = readJson(IMPORTED_COURSES_KEY, {})
+  const out: Record<string, string> = {}
+  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof v === 'string' && v) out[k] = v
+    }
+  }
+  return out
+}
+
+function localCoursesByName(courses: Course[]): Map<string, Course> {
+  const byName = new Map<string, Course>()
+  for (const c of courses) {
+    if (c.deleted) continue
+    const key = normalizeCourseName(c.name)
+    if (key && !byName.has(key)) byName.set(key, c)
+  }
+  return byName
+}
+
+/**
+ * Copy portal data into Kairo's own tables: assignments → Tasks, attendance →
+ * Attendance, marks/quizzes → Course.markPct (managed value, never overrides a
+ * manual mark). Runs in JS when the app is open/visible; dry run imports nothing.
+ * Imported rows are ordinary local records, so existing sync mirrors them when
+ * signed in; portal snapshots and cookies never leave the device.
+ */
+export async function syncPortalImports(): Promise<PortalImportResult> {
+  if (!isNativePortal() || syncing) return NO_IMPORTS
+  syncing = true
+  try {
+    const status = await PortalMonitor.getStatus()
+    if (status.dryRun) return NO_IMPORTS
+    const byName = localCoursesByName(await db.courses.toArray())
+    const result: PortalImportResult = { ...NO_IMPORTS }
+    try {
+      result.courses = await ensurePortalCourses(status, byName)
+    } catch {
+      // Without local courses attendance/marks can't import, but assignments still can.
+    }
+    try {
+      result.assignments = await importAssignments(status, byName)
+    } catch {
+      // One import failing must not block the others.
+    }
+    try {
+      result.attendance = await importAttendance(status, byName)
+    } catch {
+      // ignore
+    }
+    try {
+      result.marks = await importMarks(status, byName)
+    } catch {
+      // ignore
+    }
+    return result
+  } catch {
+    return NO_IMPORTS
+  } finally {
+    syncing = false
+  }
+}
+
+/** True when a portal course carries at least one record that can be imported. */
+function hasImportableRecords(c: PortalCourseStatus): boolean {
+  const attendance = (c.data.ATTENDANCE ?? []).some(
+    (r) => r.kind === 'attendance' && parsePortalDate(r.fields.start || '') && portalAttendanceStatus(r.fields.statusKind || ''),
+  )
+  const marks = computeMarksPct(c.data.MARKS ?? []) != null
+  const assignments = (c.data.ASSIGNMENTS ?? []).some((r) => r.kind === 'assignment')
+  return attendance || marks || assignments
+}
+
+/**
+ * Create a local Kairo course for portal courses that have importable data and
+ * no name match yet, so attendance and marks have somewhere to land.
+ * Colour is derived from the name so every device picks the same one. A course
+ * this import created that the user later deleted is not re-created.
+ */
+async function ensurePortalCourses(status: PortalStatus, byName: Map<string, Course>): Promise<number> {
+  const managed = readManagedCourses()
+  let created = 0
+  let dirty = false
+  for (const c of status.courses) {
+    const name = (c.name || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim()
+    if (!name) continue
+    const key = normalizeCourseName(name)
+    if (byName.has(key)) continue
+    const knownId = managed[key]
+    if (knownId) {
+      const known = await db.courses.get(knownId)
+      // User deleted a course this import created: respect that, don't resurrect it.
+      if (known?.deleted) continue
+      if (known) {
+        byName.set(key, known)
+        continue
+      }
+    }
+    if (!hasImportableRecords(c)) continue
+    const color = COURSE_COLORS[parseInt(shortHash(key), 36) % COURSE_COLORS.length]
+    const rec = await putNew(db.courses, { name, color })
+    byName.set(key, rec)
+    managed[key] = rec.id
+    dirty = true
+    created++
+  }
+  if (dirty) localStorage.setItem(IMPORTED_COURSES_KEY, JSON.stringify(managed))
+  return created
+}
 
 /**
  * Copy new portal assignments into Kairo's local Tasks.
  * Marks each (course, record) key once in localStorage so removals from the
  * portal never delete the task and repeat poll cycles never duplicate it.
  */
-export async function syncPortalAssignments(): Promise<number> {
-  if (!isNativePortal() || syncing) return 0
-  syncing = true
-  try {
-    const status = await PortalMonitor.getStatus()
-    if (status.dryRun) return 0
-    let imported: string[] = []
-    try {
-      imported = JSON.parse(localStorage.getItem(IMPORTED_KEY) || '[]') as string[]
-    } catch {
-      imported = []
+async function importAssignments(status: PortalStatus, byName: Map<string, Course>): Promise<number> {
+  const seen = new Set(readImportedAssignments())
+  let added = 0
+  for (const c of status.courses) {
+    const local = byName.get(normalizeCourseName(c.name))
+    for (const rec of c.data.ASSIGNMENTS ?? []) {
+      if (rec.kind !== 'assignment') continue
+      const id = `${c.id}|${rec.key}`
+      if (seen.has(id)) continue
+      const title = (rec.fields.title || '').trim() || 'CUOnline assignment'
+      const due = (rec.fields.due || '').trim()
+      const parsed = due ? Date.parse(due) : NaN
+      await putNew(db.assignments, {
+        title,
+        courseId: local?.id,
+        dueAt: Number.isFinite(parsed) ? parsed : undefined,
+        priority: 'med',
+        status: 'todo',
+        notes: `Added from CUOnline${due ? ` — due ${due}` : ''}`,
+      })
+      seen.add(id)
+      added++
     }
-    const seen = new Set(Array.isArray(imported) ? imported : [])
-    const courses = await db.courses.toArray()
-    let added = 0
-    for (const c of status.courses) {
-      const local = courses.find(
-        (x) => !x.deleted && x.name.trim().toLowerCase() === c.name.trim().toLowerCase(),
-      )
-      for (const rec of c.data.ASSIGNMENTS ?? []) {
-        if (rec.kind !== 'assignment') continue
-        const id = `${c.id}|${rec.key}`
-        if (seen.has(id)) continue
-        const title = (rec.fields.title || '').trim() || 'CUOnline assignment'
-        const due = (rec.fields.due || '').trim()
-        const parsed = due ? Date.parse(due) : NaN
-        await putNew(db.assignments, {
-          title,
-          courseId: local?.id,
-          dueAt: Number.isFinite(parsed) ? parsed : undefined,
-          priority: 'med',
-          status: 'todo',
-          notes: `Added from CUOnline${due ? ` — due ${due}` : ''}`,
-        })
-        seen.add(id)
-        added++
-      }
-    }
-    if (added > 0) localStorage.setItem(IMPORTED_KEY, JSON.stringify([...seen]))
-    return added
-  } catch {
-    return 0
-  } finally {
-    syncing = false
   }
+  if (added > 0) localStorage.setItem(IMPORTED_ASSIGNMENTS_KEY, JSON.stringify([...seen]))
+  return added
+}
+
+/**
+ * Copy portal attendance rows into Kairo's Attendance table.
+ * Deterministic ids keep re-imports idempotent; a row is matched to a local
+ * timetable slot when weekday + start time agree. Manual marks always win:
+ * no portal row is added on top of a day/class the user already tracks.
+ */
+async function importAttendance(status: PortalStatus, byName: Map<string, Course>): Promise<number> {
+  const existing = await db.attendance.toArray()
+  const byId = new Map(existing.map((r) => [r.id, r]))
+  const slots = (await db.classSlots.toArray()).filter((s) => !s.deleted)
+  let changed = 0
+  for (const c of status.courses) {
+    const local = byName.get(normalizeCourseName(c.name))
+    if (!local) continue
+    for (const rec of c.data.ATTENDANCE ?? []) {
+      if (rec.kind !== 'attendance') continue
+      const start = rec.fields.start || ''
+      const dateISO = parsePortalDate(start)
+      const attStatus = portalAttendanceStatus(rec.fields.statusKind || '')
+      if (!dateISO || !attStatus) continue
+      const section = (rec.fields.section || '').trim()
+      const id = portalAttendanceId(local.id, dateISO, section, start)
+      const rawTopic = (rec.fields.topic || '').trim()
+      const topic = /^[\s—–-]*$/.test(rawTopic) ? '' : rawTopic
+      const note = ['CUOnline', section, topic].filter(Boolean).join(' · ')
+      const have = byId.get(id)
+      if (have) {
+        // Portal stays the source of truth for rows it created; a row the user deleted stays deleted.
+        if (have.deleted) continue
+        if (have.status !== attStatus || have.note !== note) {
+          await putUpdate(db.attendance, id, { status: attStatus, note })
+          byId.set(id, { ...have, status: attStatus, note })
+          changed++
+        }
+        continue
+      }
+      const slot = matchSlotFor(slots, local.id, dateISO, parsePortalTimeMin(start))
+      const manualConflict = existing.some(
+        (r) =>
+          !r.deleted &&
+          !isPortalAttendanceId(r.id) &&
+          r.courseId === local.id &&
+          r.dateISO === dateISO &&
+          (!slot || r.slotId === slot.id || !r.slotId),
+      )
+      if (manualConflict) continue
+      const now = Date.now()
+      const row = {
+        id,
+        courseId: local.id,
+        slotId: slot?.id,
+        dateISO,
+        status: attStatus,
+        note,
+        createdAt: now,
+        updatedAt: now,
+        deleted: 0 as const,
+      }
+      await db.attendance.put(row)
+      emitLocalChange()
+      byId.set(id, row)
+      changed++
+    }
+  }
+  return changed
+}
+
+/**
+ * Roll portal marks (all sections, including Quizzes) into Course.markPct as a
+ * managed value: fills an empty mark, follows portal changes while the stored
+ * mark is still the one it wrote, and leaves a manually entered mark alone.
+ */
+async function importMarks(status: PortalStatus, byName: Map<string, Course>): Promise<number> {
+  const managed = readManagedMarks()
+  let changed = 0
+  let dirty = false
+  for (const c of status.courses) {
+    const local = byName.get(normalizeCourseName(c.name))
+    if (!local) continue
+    const pct = computeMarksPct(c.data.MARKS ?? [])
+    const plan = planMarkImport(local.markPct, managed[local.id], pct)
+    if (plan.write != null) {
+      await putUpdate(db.courses, local.id, { markPct: plan.write })
+      changed++
+    }
+    if (plan.remember != null && managed[local.id] !== plan.remember) {
+      managed[local.id] = plan.remember
+      dirty = true
+    }
+  }
+  if (dirty) localStorage.setItem(IMPORTED_MARKS_KEY, JSON.stringify(managed))
+  return changed
 }

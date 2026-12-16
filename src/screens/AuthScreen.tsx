@@ -1,7 +1,15 @@
 import { useEffect, useState } from 'react'
 import { motion } from 'motion/react'
-import { Check, Eye, EyeSlash, LockKey, ShieldCheck, Sparkle } from '@phosphor-icons/react'
-import { completeSignIn, continueOffline, hasLocalData, signIn, signUp, useAuth } from '../lib/auth'
+import { Check, Eye, EyeSlash, Key, LockKey, ShieldCheck, Sparkle } from '@phosphor-icons/react'
+import {
+  completeSignIn,
+  continueOffline,
+  hasLocalData,
+  signIn,
+  signInWithRecoveryKey,
+  signUp,
+  useAuth,
+} from '../lib/auth'
 import { exportBackupJson } from '../lib/backup'
 
 /**
@@ -12,7 +20,7 @@ import { exportBackupJson } from '../lib/backup'
  * touches the account.
  */
 
-type Step = 'welcome' | 'create' | 'signin' | 'merge'
+type Step = 'welcome' | 'create' | 'signin' | 'recover' | 'merge'
 
 const USERNAME_RE = /^[a-z0-9_]{3,20}$/
 
@@ -38,6 +46,7 @@ export function AuthScreen() {
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [deviceHasData, setDeviceHasData] = useState(false)
+  const [recoveryKey, setRecoveryKey] = useState('')
 
   useEffect(() => {
     void hasLocalData().then(setDeviceHasData)
@@ -85,6 +94,22 @@ export function AuthScreen() {
     }
   }
 
+  async function submitRecover(e: React.FormEvent) {
+    e.preventDefault()
+    setError(null)
+    const uname = username.trim().toLowerCase()
+    if (!uname || !recoveryKey.trim()) return setError('Username and recovery key are required.')
+    try {
+      setBusy('Checking your key…')
+      const { hasData } = await signInWithRecoveryKey(uname, recoveryKey)
+      setBusy(null)
+      if (hasData) setStep('merge')
+      else await completeSignIn('merge')
+    } catch (err) {
+      fail(err)
+    }
+  }
+
   async function chooseMerge(mode: 'merge' | 'fresh') {
     try {
       if (mode === 'fresh') {
@@ -111,6 +136,8 @@ export function AuthScreen() {
           <div className="grid h-12 w-12 place-items-center rounded-full bg-accent-soft">
             {step === 'merge' ? (
               <ShieldCheck size={22} weight="regular" className="text-accent" aria-hidden />
+            ) : step === 'recover' ? (
+              <Key size={22} weight="regular" className="text-accent" aria-hidden />
             ) : (
               <LockKey size={22} weight="regular" className="text-accent" aria-hidden />
             )}
@@ -137,12 +164,71 @@ export function AuthScreen() {
                 I already have one — sign in
               </button>
               <button
+                type="button"
+                onClick={() => setStep('recover')}
+                className="cursor-pointer select-none font-mono text-[10.5px] tracking-[0.04em] text-ink-3 transition-colors duration-200 hover:text-ink-2"
+              >
+                forgot your password? use a recovery key
+              </button>
+              <button
                 onClick={() => void continueOffline()}
                 className="cursor-pointer select-none font-mono text-[10.5px] tracking-[0.04em] text-ink-3 transition-colors duration-200 hover:text-ink-2"
               >
                 continue offline for now
               </button>
             </>
+          )}
+
+          {step === 'recover' && (
+            <form onSubmit={submitRecover} className="flex flex-col gap-4">
+              <label className="flex flex-col gap-1.5">
+                <span className="text-[13px] font-medium text-ink">Username</span>
+                <input
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value.toLowerCase())}
+                  placeholder="your username"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  className={inputClass}
+                />
+              </label>
+
+              <label className="flex flex-col gap-1.5">
+                <span className="text-[13px] font-medium text-ink">Recovery key</span>
+                <textarea
+                  value={recoveryKey}
+                  onChange={(e) => setRecoveryKey(e.target.value)}
+                  rows={3}
+                  placeholder="the 64-character key from Settings → Account on a signed-in device"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  className={inputClass + ' h-auto resize-none py-2.5 font-mono text-[12px] leading-relaxed'}
+                />
+              </label>
+
+              {error && <p className="text-xs leading-relaxed text-chip-red-text">{error}</p>}
+
+              <button type="submit" disabled={busy != null} className={primaryBtnClass}>
+                <Key size={14} weight="bold" aria-hidden />
+                {busy ?? 'Use this key'}
+              </button>
+
+              <p className="text-center font-mono text-[10px] tracking-[0.04em] text-ink-3">
+                Keys are created on your device — Kairo never stores your password.
+              </p>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null)
+                  setStep('welcome')
+                }}
+                className="cursor-pointer select-none font-mono text-[10.5px] tracking-[0.04em] text-ink-3 transition-colors duration-200 hover:text-ink-2"
+              >
+                back
+              </button>
+            </form>
           )}
 
           {(step === 'create' || step === 'signin') && (
@@ -273,6 +359,7 @@ function headline(step: Step, context: string, deviceHasData: boolean): string {
   if (step === 'merge') return 'Signed in — one last choice about this device.'
   if (step === 'create') return context === 'legacy' ? 'Your data stays with you.' : 'Set up your account.'
   if (step === 'signin') return 'Welcome back.'
+  if (step === 'recover') return 'No password needed — your recovery key unlocks this account.'
   return context === 'legacy' && deviceHasData
     ? 'This device has your data. Make it an account so it syncs — and so others get their own space.'
     : 'Sign in to sync across your devices, or explore offline first.'

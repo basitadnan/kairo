@@ -5,7 +5,9 @@ import { format } from 'date-fns'
 import {
   ArrowsCounterClockwise,
   Bell,
+  Copy,
   DownloadSimple,
+  Key,
   Plug,
   Plus,
   SignOut,
@@ -61,7 +63,7 @@ import {
 } from '../lib/cloud'
 import { api } from '../../convex/_generated/api'
 import { runSync } from '../lib/sync'
-import { signOut, returnToGate, useAuth } from '../lib/auth'
+import { getAccountKey, signOut, returnToGate, useAuth } from '../lib/auth'
 import { exportBackupJson } from '../lib/backup'
 
 export function SettingsScreen() {
@@ -86,6 +88,8 @@ export function SettingsScreen() {
   const [attTarget, setAttTarget] = useState(String(DEFAULT_ATTENDANCE_TARGET))
   const [attSince, setAttSince] = useState('')
   const [attSaved, setAttSaved] = useState(false)
+  const [recovery, setRecovery] = useState<string | null>(null)
+  const [copiedKey, setCopiedKey] = useState(false)
   const { slots } = useCoreData()
   const [perm, setPerm] = useState<string>('default')
   const [aiProviderId, setAiProviderId] = useState('mock')
@@ -376,6 +380,60 @@ export function SettingsScreen() {
               )}
             </div>
           </Card>
+
+          {authUser && (
+            <Card className="mt-3 p-5">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="text-sm font-medium text-ink">Recovery key</p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-ink-2">
+                    Your password can't be reset — it never leaves this device in a readable form. This key is the other way back into
+                    your account, so keep it somewhere safe.
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="soft"
+                  onClick={() => {
+                    void (async () => {
+                      if (recovery) {
+                        setRecovery(null)
+                        return
+                      }
+                      setRecovery(await getAccountKey())
+                    })()
+                  }}
+                >
+                  <Key size={14} aria-hidden /> {recovery ? 'Hide' : 'Reveal'}
+                </Button>
+              </div>
+              {recovery && (
+                <div className="mt-3">
+                  <p className="break-all rounded-[10px] border border-line bg-surface-2 px-3 py-2.5 font-mono text-[11px] leading-relaxed text-ink">
+                    {recovery}
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-3">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        void navigator.clipboard
+                          ?.writeText(recovery)
+                          .then(() => {
+                            setCopiedKey(true)
+                            setTimeout(() => setCopiedKey(false), 2000)
+                          })
+                          .catch(() => undefined)
+                      }}
+                    >
+                      <Copy size={13} aria-hidden /> {copiedKey ? 'Copied' : 'Copy key'}
+                    </Button>
+                    <p className="text-[11px] text-ink-3">Use it under “forgot your password?” on the sign-in screen.</p>
+                  </div>
+                </div>
+              )}
+            </Card>
+          )}
         </motion.section>
       )}
 

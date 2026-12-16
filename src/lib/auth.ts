@@ -154,6 +154,43 @@ export async function signIn(username: string, password: string): Promise<{ hasD
   return { hasData }
 }
 
+/**
+ * The device-secret account key. On a signed-in device this is the same secret
+ * the password stretches into, so showing it is showing the way back in when
+ * the password is gone. Null while running without an account.
+ */
+export async function getAccountKey(): Promise<string | null> {
+  return (await getSetting(AUTH_KEY_KEY)) ?? null
+}
+
+/**
+ * Re-bind this device using the recovery key instead of the password.
+ *
+ * Passwords here are stretched on-device with PBKDF2 and only their hash ever
+ * reaches the server, so there is deliberately nothing to reset — the key is
+ * the account. A device that is still signed in can hand it over; a fresh
+ * install uses this to get back in.
+ */
+export async function signInWithRecoveryKey(username: string, key: string): Promise<{ hasData: boolean }> {
+  const client = await getCloud()
+  if (!client) throw new Error('Cloud sync is not configured on this device yet — connect it in Settings first.')
+  const clean = key.trim().toLowerCase()
+  if (!/^[0-9a-f]{64}$/.test(clean)) throw new Error('A recovery key is 64 characters (letters a–f and digits).')
+  let remote: { username: string; displayName: string }
+  try {
+    remote = (await client.query(api.auth.verifyLogin, { username, cred: await credFromKey(clean) })) as {
+      username: string
+      displayName: string
+    }
+  } catch {
+    throw new Error(`That recovery key doesn't match @${username}. Check the username, or copy the key again.`)
+  }
+  const hasData = await hasLocalData()
+  await bindDevice(remote.username, remote.displayName, clean)
+  await resetSyncMeta()
+  return { hasData }
+}
+
 /** Finish a sign-in: merge local rows with the account (LWW) or wipe first. */
 export async function completeSignIn(mode: 'merge' | 'fresh'): Promise<void> {
   if (mode === 'fresh') await wipeLocalData()

@@ -91,13 +91,45 @@ Findings that differ from / extend the brief:
 - `src/lib/portalImport.ts` + `portalImport.test.ts` — pure mapping helpers
   (portal date/time parsing, slot matching, marks %, mark-import plan,
   deterministic attendance id) and their tests.
-- `src/lib/gpa.ts` — grade bands + `computeGpa` (credit-weighted), `courseGrades`
-  (per-subject letter + points from `markPct`), `currentGpa` (credit-weighted when
-  any graded subject has credits, else plain average of subject points).
-  `src/lib/gpa.test.ts` covers the pure maths.
+- `src/lib/gpa.ts` — COMSATS grade bands + `computeGpa` (credit-weighted honor
+  points ÷ credit hours), `courseGrades` (per-subject letter + points from
+  `markPct`), `currentGpa` (credit-weighted when any graded subject has credits,
+  else plain average of subject points). `src/lib/gpa.test.ts` covers the maths.
 - `src/screens/CoursesScreen.tsx` — course list, then a **GPA** section: overall
   current GPA plus one row per subject with mark %, band letter and grade points
   (or "no band for this mark" when custom bands don't cover it).
+
+## COMSATS criteria (extracted from comsatsplus.com/calculator, Dec 2026)
+
+Internal-marks calculator (`/calculator/internal-marks`) JS logic:
+- Theory: quizzes 15%, assignments 10%, midterm 25%, final 50%. Each component
+  is `sum(obtained)/sum(total)*100` over its rows (0 when no rows).
+- Lab: lab assignments 25%, lab midterm 25%, lab final 50%.
+- Course with lab: theory/lab split by credit hours — 4 cr → 75/25, 3 cr → 67/33,
+  anything else → 50/50. No lab → theory only.
+- Percentage → grade points: ≥85 → 4.00 (A), ≥80 → 3.66 (A-), ≥75 → 3.33 (B+),
+  ≥71 → 3.00 (B), ≥68 → 2.66 (B-), ≥64 → 2.33 (C+), ≥61 → 2.00 (C), ≥58 → 1.66
+  (C-), ≥54 → 1.33 (D+), ≥50 → 1.00 (D), else 0.00 (F).
+- GPA calculator (`/calculator/gpa-calculator`): honor points = Σ(points ×
+  credit hours); GPA = honor points ÷ total credit hours.
+
+Kairo implementation:
+- `DEFAULT_BANDS` in `gpa.ts` is the scale above; `loadBands()` does a one-time
+  migration (`gpa.bandsVersion` = 2) that replaces older saved bands (old defaults
+  or hand-entered) with it; `saveBands()` marks the version so custom edits stick.
+- `computeMarksPct(records, credits)` in `portalImport.ts` classifies portal
+  sections by keyword (`markComponent`): Quizzes / Assignments / Midterm Marks /
+  Final Marks, and Lab Assignments / Lab Midterm Marks / Lab Final Marks. It
+  computes each posted component's percentage, takes the weighted average over
+  posted components (renormalised by their weight sum), blends theory+lab by
+  credits, rounds and clamps 0–100. With every component posted this equals the
+  site formula exactly; mid-semester (e.g. no final yet) the posted weights are
+  renormalised instead of counting missing final as 0. Unknown section heads are
+  ignored.
+- GPA section on Courses: per-subject points at 2 decimals; overall is
+  credit-weighted (honor points ÷ credits) when graded subjects have credits.
+  Device check: markPct 78/79/92/84/78/95/30 and overall 3.09 across 21 credit
+  hours matched a hand computation from the raw portal mark rows.
 - `src/screens/PortalScreen.tsx`, `src/screens/PortalSettingsScreen.tsx` — UI.
 - No Convex code is touched; all portal data stays on the device.
 
@@ -127,13 +159,15 @@ isolated so one failure can't block the others.
   non-portal record already covering that course/day (or that slot). `note` is
   `CUOnline · <section> · <topic>` (placeholder topics like `—` dropped).
   `auto` is never set. Status kinds map `present`/`absent`/`late` only.
-- **Marks + quizzes → `Course.markPct`** — all portal mark rows of a course
-  (every section, including `Quizzes`) are rolled up as
-  `round(sum(obtained) / sum(total) * 100)`, clamped 0–100; rows without numeric
-  obtained/total are ignored. `markPct` is treated as a managed value: filled
-  when empty, updated while it still equals the value the import last wrote
-  (`localStorage["portal-imported-marks"]`), and left alone once the user has
-  entered their own mark. No new table / no Convex schema change.
+- **Marks + quizzes → `Course.markPct`** — portal mark rows are combined with the
+  COMSATS PLUS internal-mark weights (see "COMSATS criteria" below) into a
+  current subject percentage, rounded 0–100. `markPct` is treated as a managed
+  value: filled when empty, updated while it still equals the value the import
+  last wrote (`localStorage["portal-imported-marks"]`), and left alone once the
+  user has entered their own mark. No new table / no Convex schema change.
+- **Credits** — portal-created courses default to 3 credit hours (editable in the
+  course form) so the credit-weighted GPA works; existing portal-created courses
+  missing credits get that default once (`localStorage["portal-credits-defaulted"]`).
 
 Portal-imported rows are ordinary local rows in synced tables (`assignments`,
 `attendance`, `courses`), so when the user is signed in to Supabase sync they

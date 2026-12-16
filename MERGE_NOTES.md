@@ -16,6 +16,7 @@ No Convex files or schemas were changed. All portal data stays on the device.
 - final commit adds this file.
 - `45a6214` portal: import attendance and marks into Kairo, add test notification (see "Portal data import + notification test" below)
 - `7812d2b` courses: add GPA section with per-subject grade points from marks (see "GPA section" below)
+- `9746a17` gpa: use COMSATS grading scale and internal-mark weights (see "COMSATS GPA criteria" below)
 
 ## Existing files modified
 
@@ -156,7 +157,7 @@ The **Assignments** real capture available before this work was only the empty s
 
 **Mapping rules**
 - Attendance: portal `attendance` rows only; `start` gives `yyyy-MM-dd` + start minute; matched to a local slot by course + weekday + start minute when possible; deterministic id `portal-att-<courseId>-<dateISO>-<hash(section|start)>`; updates its own rows in place, never resurrects deleted rows, skips when a manual (non-portal) record already covers that course/day or slot; `statusKind` present/absent/late only; no `auto` flag.
-- Marks/quizzes: `round(sum(obtained)/sum(total)*100)` over all mark sections of the course (Quizzes included), clamped 0–100; fills `Course.markPct` when empty, follows portal changes while it still equals the last imported value, leaves manual marks alone. No new table, no Convex change.
+- Marks/quizzes: `computeMarksPct` — originally a flat sum; now COMSATS internal-mark weights (see "COMSATS GPA criteria" in `9746a17`). Fills `Course.markPct` when empty, follows portal changes while it still equals the last imported value, leaves manual marks alone. No new table, no Convex change.
 - Assignments: unchanged.
 
 **Sync flag:** portal-imported rows live in the existing synced tables (`assignments`, `attendance`, `courses`), so if the user is signed in to Supabase sync they are mirrored like manual rows. No Convex code/schema was changed; portal snapshots/cookies stay device-only.
@@ -178,3 +179,20 @@ The **Assignments** real capture available before this work was only the empty s
 - `src/screens/CoursesScreen.tsx`: new **GPA** section on the Courses screen: overall current GPA card + one row per subject with mark %, letter and grade points (e.g. `82% · A` → `3.7`). Subjects without a mark show "No mark yet"; a mark that no custom band covers shows "x% · no band for this mark" and is left out of the average.
 - `src/lib/gpa.test.ts`: 6 tests for `courseGrades` / `currentGpa`; `package.json` adds `test:gpa` and `test:web` (runs `test:portal` + `test:gpa`).
 - Verified on device (Infinix, debug build): with the device's custom bands (A+ ≥85 → 4.0 … D- ≥64 → 2.33, no band below 64), the section shows 3.89 overall (6 graded subjects, plain average) and per-subject points; the 30% subject shows "30% · no band for this mark" and `—`. Tests: `test:web` 14/14, Android 37/37, typecheck/build pass.
+
+## COMSATS GPA criteria (`9746a17`)
+
+Criteria taken from `comsatsplus.com/calculator` (page JS inspected Dec 2026):
+- Internal marks: theory quizzes 15% / assignments 10% / midterm 25% / final 50%; lab assignments 25% / lab midterm 25% / lab final 50%; theory+lab split 75/25 (4 cr), 67/33 (3 cr), 50/50 otherwise. Grade points: ≥85 4.00, ≥80 3.66, ≥75 3.33, ≥71 3.00, ≥68 2.66, ≥64 2.33, ≥61 2.00, ≥58 1.66, ≥54 1.33, ≥50 1.00, else 0.00 (letters A, A-, B+, B, B-, C+, C, C-, D+, D, F).
+- GPA: honor points = Σ(points × credit hours); GPA = honor points ÷ credit hours.
+
+Changes:
+- `src/lib/gpa.ts`: `DEFAULT_BANDS` replaced with the COMSATS scale; `loadBands()` does a one-time migration (`gpa.bandsVersion` = 2) that overwrites older saved bands (old defaults or hand-entered) with the COMSATS scale; `saveBands()` stamps the version so later custom edits persist.
+- `src/lib/portalImport.ts`: `computeMarksPct(records, credits?)` now classifies portal mark sections (`markComponent`: Quizzes, Assignments, Midterm Marks, Final Marks, Lab Assignments, Lab Midterm Marks, Lab Final Marks), computes each posted component %, weighted-averages over posted components (renormalised), blends theory+lab by credits (missing credits → 3), rounds and clamps. With all components posted it matches the site formula exactly; mid-semester the posted weights are renormalised rather than counting a missing final as 0. Unknown sections ignored.
+- `src/lib/portal.ts`: passes `local.credits` to `computeMarksPct`; portal-created courses default to `credits: 3` (editable), and existing portal-created courses missing credits are backfilled once (`portal-credits-defaulted`).
+- `src/screens/CoursesScreen.tsx`: grade points shown at 2 decimals (3.66, 3.33 …), summary "N credit hours · honor points ÷ credits", footnote documents the COMSATS weights/bands.
+- Tests: `src/lib/gpa.test.ts` (7) covers every band threshold and credit weighting; `src/lib/portalImport.test.ts` (12) covers section mapping, full/partial theory weights, lab blend by credits, unknown/junk rows. `npm run test:web` = 19/19.
+
+Verified on the Infinix debug build: bands migrated to COMSATS scale; portal marks re-imported with weights → Business Economics 78 (B+), Computing Technologies for Business 79 (B+, lab blended), Functional English 92 (A), Fundamentals of Management 84 (A-), Fundamentals of Marketing 78 (B+), Islamic Studies 95 (A), Understanding of Holy Quran–I 30 (F); overall 3.09 across 21 credit hours (3 each). A hand computation from the raw portal mark rows reproduced all seven percentages.
+
+Limits: credits default to 3 for portal courses (edit per course to change weighting); a course with a lab but no lab marks yet is treated as theory-only; mid-semester percentages renormalise over posted components.

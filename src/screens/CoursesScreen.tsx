@@ -10,9 +10,10 @@ import { Button } from '../components/ui/Button'
 import { Modal } from '../components/ui/Modal'
 import { Field, Input } from '../components/ui/inputs'
 import { SkeletonCard } from '../components/ui/Skeleton'
+import { SectionHeader } from '../components/ui/SectionHeader'
 import { db, putNew, putUpdate, softDelete } from '../lib/db'
 import { activeCourses } from '../lib/core-data'
-import { computeGpa, loadBands, type GradeBand } from '../lib/gpa'
+import { courseGrades, currentGpa, loadBands, type GradeBand } from '../lib/gpa'
 import { COURSE_COLORS, type ChipColor, type Course } from '../lib/types'
 
 export function CoursesScreen() {
@@ -29,7 +30,9 @@ export function CoursesScreen() {
     void loadBands().then(setBands)
   }, [])
 
-  const gpa = computeGpa(liveCourses, bands)
+  const gpa = currentGpa(liveCourses, bands)
+  const grades = courseGrades(liveCourses, bands)
+  const gradeByCourse = new Map(grades.map((g) => [g.course.id, g]))
 
   if (!ready) {
     return (
@@ -65,21 +68,6 @@ export function CoursesScreen() {
         transition={{ duration: 0.45, delay: 0.05, ease: [0.16, 1, 0.3, 1] }}
         className="mt-6 flex flex-col gap-6"
       >
-        {/* GPA summary */}
-        {gpa.gpa != null && (
-          <Card className="flex items-center justify-between gap-4 p-5">
-            <div className="flex items-baseline gap-2">
-              <span className="tnum font-mono text-[34px] leading-none text-ink">{gpa.gpa.toFixed(2)}</span>
-              <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-3">/ 4.0 gpa</span>
-            </div>
-            <p className="text-right text-xs text-ink-2">
-              {gpa.gradedCount} {gpa.gradedCount === 1 ? 'course' : 'courses'} graded · {gpa.totalCredits} credits.
-              <br />
-              Adjust marks or bands below / in Settings.
-            </p>
-          </Card>
-        )}
-
         {/* Course list */}
         {liveCourses.length === 0 ? (
           <Card>
@@ -94,7 +82,7 @@ export function CoursesScreen() {
           <Card className="divide-y divide-line">
             {liveCourses.map((c) => {
               const classCount = slots.filter((s) => !s.deleted && s.courseId === c.id).length
-              const letter = c.markPct != null ? bandLetter(c.markPct, bands) : undefined
+              const grade = gradeByCourse.get(c.id)
               return (
                 <button
                   key={c.id}
@@ -114,9 +102,14 @@ export function CoursesScreen() {
                       {c.credits ? ` · ${c.credits} cr` : ''}
                     </p>
                   </div>
-                  {letter && c.markPct != null && (
+                  {c.markPct != null && (
                     <Chip color={c.color}>
-                      <span className="tnum">{c.markPct}%</span>&nbsp;<span aria-hidden>·</span>&nbsp;{letter}
+                      <span className="tnum">{c.markPct}%</span>
+                      {grade && (
+                        <>
+                          &nbsp;<span aria-hidden>·</span>&nbsp;{grade.letter}
+                        </>
+                      )}
                     </Chip>
                   )}
                   <CaretRight size={14} className="shrink-0 text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden />
@@ -126,20 +119,76 @@ export function CoursesScreen() {
           </Card>
         )}
 
+        {/* GPA — computed from each subject's current mark */}
+        <div className="flex flex-col gap-3">
+          <SectionHeader
+            title="GPA"
+            hint={
+              gpa.gpa != null
+                ? `${gpa.gradedCount} ${gpa.gradedCount === 1 ? 'subject' : 'subjects'} graded · ${gpa.weighted ? 'credit-weighted' : 'plain average'}`
+                : 'Grade points from each subject’s marks'
+            }
+          />
+          {gpa.gpa != null ? (
+            <Card className="flex items-center justify-between gap-4 p-5">
+              <div className="flex items-baseline gap-2">
+                <span className="tnum font-mono text-[34px] leading-none text-ink">{gpa.gpa.toFixed(2)}</span>
+                <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-3">/ 4.0 gpa</span>
+              </div>
+              <p className="text-right text-xs text-ink-2">
+                {gpa.weighted
+                  ? `${gpa.totalCredits} credits counted · credit-weighted.`
+                  : 'Average of every graded subject.'}
+                <br />
+                Adjust marks or bands below / in Settings.
+              </p>
+            </Card>
+          ) : (
+            <Card className="px-5 py-4 text-xs leading-relaxed text-ink-2">
+              No marks yet. Add a mark % to a course — or let CUOnline import fill it — and every subject’s GPA appears here
+              automatically.
+            </Card>
+          )}
+          {liveCourses.length > 0 && (
+            <Card className="divide-y divide-line">
+              {liveCourses.map((c) => {
+                const grade = gradeByCourse.get(c.id)
+                return (
+                  <div key={c.id} className="flex items-center gap-3 px-5 py-3">
+                    <span
+                      className="h-3 w-3 shrink-0 rounded-full"
+                      style={{ background: `var(--chip-${c.color}-bg)`, border: `1.5px solid var(--chip-${c.color}-text)` }}
+                      aria-hidden
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm text-ink">{c.name}</p>
+                      <p className="mt-0.5 text-xs text-ink-2">
+                        {grade
+                          ? `${grade.pct}% · ${grade.letter}`
+                          : c.markPct != null
+                            ? `${c.markPct}% · no band for this mark`
+                            : 'No mark yet'}
+                      </p>
+                    </div>
+                    <span className="tnum shrink-0 font-mono text-sm text-ink" title={grade ? `${grade.points.toFixed(1)} grade points` : undefined}>
+                      {grade ? grade.points.toFixed(1) : '—'}
+                    </span>
+                  </div>
+                )
+              })}
+            </Card>
+          )}
+        </div>
+
         <p className="text-xs leading-relaxed text-ink-2">
           Editing a course renames it everywhere. Deleting it also removes its weekly classes; exams and tasks keep their history.
-          Set credits and a final mark (0–100) to include a course in your GPA.
+          A mark (0–100) gives a subject its GPA points; add credits to make the GPA credit-weighted.
         </p>
       </motion.div>
 
       <CourseFormModal open={adding || !!editing} course={editing} onClose={() => { setAdding(false); setEditing(undefined) }} />
     </div>
   )
-}
-
-function bandLetter(pct: number, bands: GradeBand[]): string | undefined {
-  const sorted = [...bands].sort((a, b) => b.minPct - a.minPct)
-  return sorted.find((b) => pct >= b.minPct)?.letter
 }
 
 function CourseFormModal({ open, course, onClose }: { open: boolean; course?: Course; onClose: () => void }) {

@@ -1,5 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core'
-import { db, putNew, putUpdate } from './db'
+import { db, getSetting, putNew, putUpdate, setSetting } from './db'
 import { emitLocalChange } from './bus'
 import {
   computeMarksPct,
@@ -11,6 +11,7 @@ import {
   planMarkImport,
   portalAttendanceId,
   portalAttendanceStatus,
+  PORTAL_COURSE_ALIASES,
   shortHash,
 } from './portalImport'
 import { COURSE_COLORS, type Course } from './types'
@@ -194,12 +195,82 @@ function localCoursesByName(courses: Course[]): Map<string, Course> {
  * Imported rows are ordinary local records, so existing sync mirrors them when
  * signed in; portal snapshots and cookies never leave the device.
  */
+const PORTAL_WINS_CLEANUP_KEY = 'portal-cleanup-portal-wins-v1'
+
+/**
+ * One-time reconciliation for devices that already had manual Kairo data
+ * (old course names, slot-level attendance marks, no credits) when the portal
+ * importer first ran. Portal is the source of truth from here on:
+ *  - timetable slots on deleted alias courses move to the matching portal course
+ *  - every non-portal attendance row is soft-deleted so the importer re-adds
+ *    the full portal set (soft delete keeps sync tombstones intact)
+ *  - live portal courses missing credits get COMSATS' default 3 (2/1 for the
+ *    two one-off courses are already set by hand and left alone)
+ *  - attendance target restored to the user's 85%
+ * Idempotent and gated by a localStorage flag.
+ */
+async function reconcilePortalWins(status: PortalStatus): Promise<void> {
+  if (localStorage.getItem(PORTAL_WINS_CLEANUP_KEY) === '1') return
+  const allCourses = await db.courses.toArray()
+  const live = localCoursesByName(allCourses)
+  const portalTargets = new Map<string, Course>()
+  for (const c of status.courses) {
+    const local = live.get(normalizeCourseName(c.name))
+    if (local) portalTargets.set(normalizeCourseName(c.name), local)
+  }
+  if (portalTargets.size === 0) return // no portal course matched locally yet; try again next sync
+  const now = Date.now()
+  let changed = false
+
+  // 1. Move timetable slots off deleted old courses onto the portal course.
+  for (const old of allCourses) {
+    if (!old.deleted) continue
+    const targetKey = PORTAL_COURSE_ALIASES[normalizeCourseName(old.name)]
+    const target = targetKey ? portalTargets.get(targetKey) : undefined
+    if (!target) continue
+    const slots = await db.classSlots.where('courseId').equals(old.id).toArray()
+    for (const s of slots) {
+      if (s.deleted) continue
+      await db.classSlots.update(s.id, { courseId: target.id, updatedAt: now })
+      changed = true
+    }
+  }
+
+  // 2. Portal wins for attendance: retire every manual row.
+  for (const r of await db.attendance.toArray()) {
+    if (r.deleted || isPortalAttendanceId(r.id)) continue
+    await db.attendance.update(r.id, { deleted: 1 as const, updatedAt: now })
+    changed = true
+  }
+
+  // 3. Credit hours on portal courses that never had them.
+  for (const target of portalTargets.values()) {
+    if (target.credits != null) continue
+    await db.courses.update(target.id, { credits: 3, updatedAt: now })
+    changed = true
+  }
+
+  // 4. Restore the attendance target the backup didn't carry.
+  if ((await getSetting('attendance.target')) !== '85') {
+    await setSetting('attendance.target', '85')
+    changed = true
+  }
+
+  localStorage.setItem(PORTAL_WINS_CLEANUP_KEY, '1')
+  if (changed) emitLocalChange()
+}
+
 export async function syncPortalImports(): Promise<PortalImportResult> {
   if (!isNativePortal() || syncing) return NO_IMPORTS
   syncing = true
   try {
     const status = await PortalMonitor.getStatus()
     if (status.dryRun) return NO_IMPORTS
+    try {
+      await reconcilePortalWins(status)
+    } catch {
+      // Cleanup is best-effort; the regular import below still runs.
+    }
     const byName = localCoursesByName(await db.courses.toArray())
     const result: PortalImportResult = { ...NO_IMPORTS }
     try {
@@ -360,13 +431,10 @@ async function importAttendance(status: PortalStatus, byName: Map<string, Course
         continue
       }
       const slot = matchSlotFor(slots, local.id, dateISO, parsePortalTimeMin(start))
+      // Any manual mark on the same course+day blocks the portal row, whatever
+      // slot it points at — otherwise two records double-count the same class.
       const manualConflict = existing.some(
-        (r) =>
-          !r.deleted &&
-          !isPortalAttendanceId(r.id) &&
-          r.courseId === local.id &&
-          r.dateISO === dateISO &&
-          (!slot || r.slotId === slot.id || !r.slotId),
+        (r) => !r.deleted && !isPortalAttendanceId(r.id) && r.courseId === local.id && r.dateISO === dateISO,
       )
       if (manualConflict) continue
       const now = Date.now()

@@ -11,6 +11,7 @@ import {
   planMarkImport,
   portalAttendanceId,
   portalAttendanceStatus,
+  PORTAL_COURSE_ALIASES,
 } from './portalImport.ts'
 import type { ClassSlot } from './types'
 import type { PortalRecord } from './portal'
@@ -177,4 +178,16 @@ test('normalizeCourseName matches portal names case- and space-insensitively', (
   assert.equal(normalizeCourseName('  Islamic  Studies '), 'islamic studies')
   assert.equal(normalizeCourseName('Fehm ul Quran\u00a0'), 'fehm ul quran')
   assert.equal(normalizeCourseName('A') === normalizeCourseName('a'), true)
+})
+
+test('PORTAL_COURSE_ALIASES keys and targets are normalized course names', () => {
+  for (const [from, to] of Object.entries(PORTAL_COURSE_ALIASES)) {
+    assert.equal(from, normalizeCourseName(from))
+    assert.equal(to, normalizeCourseName(to))
+    assert.notEqual(from, to)
+  }
+  assert.equal(PORTAL_COURSE_ALIASES[normalizeCourseName('Fehm ul Quran- I')], normalizeCourseName('Understanding of Holy Quran\u2013I (Fehm-e-Quran\u2013I)'))
+  assert.equal(PORTAL_COURSE_ALIASES[normalizeCourseName('Fehm ul Quran-I')], normalizeCourseName('Understanding of Holy Quran\u2013I (Fehm-e-Quran\u2013I)'))
+  assert.equal(PORTAL_COURSE_ALIASES[normalizeCourseName('Introduction to Management')], 'fundamentals of management')
+  assert.equal(PORTAL_COURSE_ALIASES[normalizeCourseName('Marketing')], 'fundamentals of marketing')
 })

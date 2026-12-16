@@ -116,6 +116,19 @@ export function normalizeCourseName(name: string): string {
 }
 
 /**
+ * Old local course names (normalized) that belong to a differently-named
+ * CUOnline course (also normalized). Used once when the main app switches from
+ * manual timetable data to portal-owned attendance, so timetable slots move
+ * onto the portal course instead of being orphaned by the old course.
+ */
+export const PORTAL_COURSE_ALIASES: Record<string, string> = {
+  'introduction to management': 'fundamentals of management',
+  marketing: 'fundamentals of marketing',
+  'fehm ul quran- i': 'understanding of holy quran\u2013i (fehm-e-quran\u2013i)',
+  'fehm ul quran-i': 'understanding of holy quran\u2013i (fehm-e-quran\u2013i)',
+}
+
+/**
  * Best local timetable slot for a portal attendance row: same course, same
  * weekday, same start minute, and the slot is valid on that date.
  */

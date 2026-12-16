@@ -21,7 +21,7 @@ No Convex files or schemas were changed. All portal data stays on the device.
 | --- | --- |
 | `.gitignore` | Ignore local portal sample captures / root `marks.html` |
 | `android/build.gradle` | Kotlin Gradle plugin `1.9.24` classpath |
-| `android/app/build.gradle` | Apply `kotlin-android`; add OkHttp `4.12.0`, Jsoup `1.17.2` |
+| `android/app/build.gradle` | Apply `kotlin-android`; add OkHttp `4.12.0`, Jsoup `1.17.2`; debug-only `applicationIdSuffix ".portaldev"` so the debug build coexists with release Kairo (`com.megaschedule.app.portaldev`, label "Kairo Portal") |
 | `android/app/src/main/AndroidManifest.xml` | Declare `PortalService` (`specialUse` FGS + subtype property), `PortalLoginActivity` (not exported), `PortalBootReceiver` (boot/app-update); add `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE` |
 | `android/app/src/main/java/com/megaschedule/app/MainActivity.java` | Register `PortalMonitorPlugin` before `super.onCreate`; forward notification "open login" intent extra |
 | `src/App.tsx` | Routes `/portal` and `/portal/settings`; startup/visibility/15s Tasks auto-import + notification login-request handling |
@@ -63,6 +63,7 @@ or staged and remain uncommitted.
 **Tests/fixtures/docs**
 - `android/app/src/test/java/com/megaschedule/app/portal/core/{ParsersTest,DiffTest,SessionMachineTest,RedactorTest}.kt`
 - `android/app/src/test/resources/fixtures/*.html` (14 synthetic hand-written fixtures, no real portal data)
+- `android/app/src/debug/res/values/strings.xml` — debug-only app identity ("Kairo Portal", `com.megaschedule.app.portaldev`) so debug and release installs coexist
 - `NOTES.md`, `MERGE_NOTES.md`
 
 ## Dependencies and permissions
@@ -97,11 +98,13 @@ Verified in this session:
 
 ## Manual steps on the Infinix phone
 
-1. Install the debug APK:
+The debug APK installs as **Kairo Portal** with app ID `com.megaschedule.app.portaldev`, so it can sit beside an already-installed release Kairo without uninstalling it. It starts with its own local data (fresh login/session, its own Tasks); release builds keep `com.megaschedule.app`.
+
+1. Install the debug APK (transfer it to the phone and open it, or over USB):
    ```powershell
    adb install -r android\app\build\outputs\apk\debug\app-debug.apk
    ```
-2. Open Kairo → More (or desktop sidebar) → **Portal** → **Log in**.
+2. Open **Kairo Portal** → More (or desktop sidebar) → **Portal** → **Log in**.
    Sign in to CUOnline and solve the CAPTCHA yourself in the WebView. Do not close the WebView until you land on the portal.
 3. Back on Portal, turn on **Background sync**. Enabling it with a saved session starts the foreground service and attempts an immediate sweep. (Refresh now and automatic checks require Background sync on and "Only this device polls" on.)
 4. Grant notification permission when prompted (settings row also has Enable). If denied, the app still checks; alerts are skipped until allowed in system settings.
@@ -112,12 +115,14 @@ Verified in this session:
 
 ### Collecting a redacted sample if a parser misses
 
-Samples are written to app-specific external storage:
-`/sdcard/Android/data/com.megaschedule.app/files/portal_samples/`
+Samples are written to app-specific external storage (the debug app uses its own `.portaldev` folder; the Portal screens show the exact path from `samplesDir`):
+`/sdcard/Android/data/com.megaschedule.app.portaldev/files/portal_samples/`
 
 ```powershell
-adb pull /sdcard/Android/data/com.megaschedule.app/files/portal_samples/ C:\Users\lenovo\AppData\Local\Temp\opencode\portal_samples\collected
+adb pull /sdcard/Android/data/com.megaschedule.app.portaldev/files/portal_samples/ C:\Users\lenovo\AppData\Local\Temp\opencode\portal_samples\collected
 ```
+
+(For a release build, replace the package with `com.megaschedule.app`.)
 
 The Portal page and Portal settings list sample names, sizes and full paths. Samples keep tag/class structure with text masked and scripts/input values/query strings stripped; they never include the cookie vault or portal credentials.
 
@@ -131,4 +136,5 @@ The **Assignments** real capture available before this work was only the empty s
 - "Refresh now" and automatic checking require Background sync enabled, a saved session, and Only this device polls enabled. Enabling Background sync with a saved session starts the service and triggers a refresh.
 - Background sweeps run in native Kotlin only. Tasks auto-import runs in the JS layer when the app is open/visible (every 15 s while visible, and on launch); assignments found while the app is closed are added to Tasks next time Kairo is opened.
 - Change notifications carry the short human-readable change summary (course + attendance percentage/new absence/new mark or assignment) as requested; cookies, tokens and raw HTML are never logged or notified.
+- Debug builds use app ID `com.megaschedule.app.portaldev` and label "Kairo Portal" (via `android/app/src/debug/res/values/strings.xml`), so they coexist with an installed release Kairo. Release builds keep `com.megaschedule.app`. The two apps do not share local data; debug is signed with the local debug key.
 - `MERGE_NOTES.md` is added in its own commit; the three pre-existing uncommitted user edits remain untouched.

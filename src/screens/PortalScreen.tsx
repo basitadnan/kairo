@@ -528,7 +528,7 @@ export function PortalScreen() {
               ))}
             </ul>
             <p className="mt-3 text-xs leading-relaxed text-ink-2">
-              Pull them with: <span className="font-mono">adb pull /sdcard/Android/data/com.megaschedule.app/files/portal_samples/</span>
+              Pull them with: <span className="font-mono">adb pull {status.samplesDir}/</span>
             </p>
           </Card>
         </>

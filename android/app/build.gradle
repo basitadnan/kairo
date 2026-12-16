@@ -18,6 +18,10 @@ android {
         }
     }
     buildTypes {
+        debug {
+            // Allows the development build to install alongside an existing Kairo release.
+            applicationIdSuffix ".portaldev"
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'

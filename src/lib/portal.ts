@@ -66,6 +66,7 @@ export interface PortalStatus {
   courses: PortalCourseStatus[]
   changes: PortalChange[]
   samples: PortalSample[]
+  samplesDir: string
 }
 
 export interface PortalSettingsPatch {

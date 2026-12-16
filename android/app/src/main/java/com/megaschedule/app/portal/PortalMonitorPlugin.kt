@@ -132,6 +132,7 @@ class PortalMonitorPlugin : Plugin() {
             samplesArr.put(o)
         }
         out.put("samples", samplesArr)
+        out.put("samplesDir", SampleStore.dir(ctx).absolutePath)
         return out
     }
 

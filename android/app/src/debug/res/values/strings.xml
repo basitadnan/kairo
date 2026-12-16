@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <!-- Debug-only identity so the dev build coexists with the release Kairo app. -->
+    <string name="app_name">Kairo Portal</string>
+    <string name="title_activity_main">Kairo Portal</string>
+    <string name="package_name">com.megaschedule.app.portaldev</string>
+    <string name="custom_url_scheme">com.megaschedule.app.portaldev</string>
+</resources>

@@ -376,9 +376,7 @@ export function PortalSettingsScreen() {
         )}
         <p className="mt-3 text-xs leading-relaxed text-ink-2">
           Export with:{' '}
-          <span className="break-all font-mono text-[11px]">
-            adb pull /sdcard/Android/data/com.megaschedule.app/files/portal_samples/
-          </span>
+          <span className="break-all font-mono text-[11px]">adb pull {status.samplesDir}/</span>
         </p>
         <p className="mt-2 text-xs leading-relaxed text-ink-2">
           Samples have personal text masked before saving; scripts, input values and query strings are stripped.

@@ -51,7 +51,8 @@ object SampleRedactor {
     private fun sanitizeAttribute(el: Element, attr: Attribute) {
         val key = attr.key.lowercase()
         when {
-            key.startsWith("on") -> el.removeAttr(attr.key)
+            // Keep the handler name/shape for diagnostics, but mask its contents (no tokens/data).
+            key.startsWith("on") -> el.attr(attr.key, mask(clean(attr.value)))
             key == "value" -> el.attr(attr.key, "")
             key == "src" || key == "srcset" || key == "action" || key == "formaction" -> el.attr(attr.key, mask(clean(attr.value)))
             key == "href" -> el.attr(attr.key, stripQuery(attr.value))

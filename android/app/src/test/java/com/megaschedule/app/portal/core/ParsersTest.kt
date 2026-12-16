@@ -39,6 +39,17 @@ class ParsersTest {
     }
 
     @Test
+    fun attendanceInlineEmptyStateIsLegitimateEmpty() {
+        assertEquals(ParseResult.Empty, AttendanceParser.parse(fixture("attendance_empty_inline.html")))
+    }
+
+    @Test
+    fun attendancePageWithoutTableOrEmptyMarkerIsBroken() {
+        val r = AttendanceParser.parse("<html><body><div class='content_area'></div></body></html>")
+        assertEquals(BrokenReason.MISSING_CONTAINER, (r as ParseResult.Broken).reason)
+    }
+
+    @Test
     fun attendanceUnknownStatusClassIsBroken() {
         val r = AttendanceParser.parse(fixture("attendance_unknown_status.html"))
         assertTrue(r is ParseResult.Broken)
@@ -96,6 +107,15 @@ class ParsersTest {
         assertEquals(2, data.value.size)
         assertEquals(CourseRef("301", "Web Systems"), data.value[0])
         assertEquals(CourseRef("302", "Calculus II"), data.value[1])
+    }
+
+    @Test
+    fun coursesFromDashboardZeroAttendanceRowsUseOnclickCourseId() {
+        val data = CoursesParser.parse(fixture("courses_dashboard_zero_attendance.html")) as ParseResult.Data
+        assertEquals(4, data.value.size)
+        assertEquals(CourseRef("401", "Data Structures"), data.value[0])
+        assertEquals(CourseRef("403", "Physics"), data.value[2])
+        assertEquals(CourseRef("404", "English"), data.value[3])
     }
 
     @Test

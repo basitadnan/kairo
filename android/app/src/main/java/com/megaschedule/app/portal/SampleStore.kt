@@ -3,6 +3,7 @@ package com.megaschedule.app.portal
 import android.content.Context
 import com.megaschedule.app.portal.core.SampleRedactor
 import java.io.File
+import java.security.MessageDigest
 
 /** Stores redacted samples of unfamiliar pages in app-specific external storage for collection. */
 object SampleStore {
@@ -19,8 +20,13 @@ object SampleStore {
             val d = dir(context)
             if (!d.exists()) d.mkdirs()
             val safeLabel = label.lowercase().filter { it.isLetterOrDigit() || it == '_' }
-            val file = File(d, "broken_${safeLabel}_${System.currentTimeMillis()}.html")
-            file.writeText(SampleRedactor.redact(html), Charsets.UTF_8)
+            val bytes = SampleRedactor.redact(html).toByteArray(Charsets.UTF_8)
+            // One file per distinct redacted page; repeated sweeps of the same broken shape share it.
+            val hash = MessageDigest.getInstance("SHA-256").digest(bytes)
+                .joinToString("") { "%02x".format(it) }
+                .take(12)
+            val file = File(d, "broken_${safeLabel}_$hash.html")
+            if (!file.exists()) file.writeBytes(bytes)
             file.absolutePath
         } catch (e: Exception) {
             null

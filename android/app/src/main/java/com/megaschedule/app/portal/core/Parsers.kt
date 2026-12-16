@@ -39,7 +39,9 @@ object CoursesParser {
         for (tr in rows) {
             val name = norm(tr.selectFirst("td.sis-dash-course-name")?.text())
             val idEl = tr.selectFirst("div[id^=bar_], [id^=bar_]")
+            // Zero-attendance rows have no bar_ element; their course id is still in the row's onclick route.
             val idMatch = idEl?.let { BAR_ID.find(it.id()) }
+                ?: SET_COURSE.find(tr.attr("onclick"))
             if (name.isEmpty() || idMatch == null) {
                 return ParseResult.Broken(BrokenReason.UNKNOWN_SHAPE, "registered course row missing name or id")
             }
@@ -56,6 +58,8 @@ object AttendanceParser {
         val doc = Jsoup.parse(html)
         val tables = doc.select("table.sis-att-table")
         if (tables.isEmpty()) {
+            // Courses without any scheduled classes render the portal's inline empty state, not a table.
+            if (doc.selectFirst("p.sis-empty-inline") != null) return ParseResult.Empty
             return ParseResult.Broken(BrokenReason.MISSING_CONTAINER, "no table.sis-att-table")
         }
         val rows = ArrayList<AttendanceRow>()

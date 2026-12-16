@@ -63,6 +63,11 @@ Findings that differ from / extend the brief:
   `div.asg-wrap > p.sis-empty-inline.is-info` ("No assignments yet"). Markup of a
   non-empty assignment list is unknown; the parser classifies it `BROKEN` and
   saves a redacted sample for collection instead of guessing.
+- **Attendance (courses with no classes)**: the live page has no
+  `table.sis-att-table`; it shows `p.sis-empty-inline.is-info` instead. Treated as
+  legitimate empty (not a broken layout). The live `/Courses` dashboard also has
+  zero-attendance rows without `div#bar_<id>-Class`; their IDs are read from the
+  row's `onclick="window.location='/Courses/SetCourse/<id>'"`.
 - **Quizzes** capture is the separate Quizzes page (`div.quiz_listing`); quizzes
   marks are actually in MarksSummary, which is what the monitor reads.
 

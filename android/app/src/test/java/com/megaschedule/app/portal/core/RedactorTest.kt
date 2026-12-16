@@ -30,13 +30,13 @@ class RedactorTest {
         assertFalse(redacted.contains("ali.raza"))
         assertFalse(redacted.contains("example.com"))
 
-        // Tokens, scripts and handlers are gone.
+        // Tokens and scripts are gone; inline handlers keep only masked letter/digit shape.
         assertFalse(redacted.contains("SECRET_TOKEN"))
         assertFalse(redacted.contains("FAKE-SECRET"))
         assertFalse(redacted.contains("FAKE-TOKEN"))
         assertTrue(redacted.contains("synopsisForm"))
         assertFalse(redacted.contains("steal()"))
-        assertFalse(redacted.contains("onclick"))
+        assertTrue(redacted.contains("onclick=\"xxxxx()\""))
         assertFalse(redacted.contains("<script"))
     }
 }

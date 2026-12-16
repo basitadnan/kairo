@@ -5,6 +5,7 @@ import {
   ChatCircleDots,
   DotsThreeCircle,
   GearSix,
+  GlobeHemisphereWest,
   GraduationCap,
   Leaf,
   ListChecks,
@@ -38,6 +39,7 @@ export const SIDEBAR_MAIN: NavItem[] = [
 ]
 
 export const SIDEBAR_FOOTER: NavItem[] = [
+  { to: '/portal', label: 'Portal', icon: GlobeHemisphereWest },
   { to: '/import', label: 'Import', icon: UploadSimple },
   { to: '/settings', label: 'Settings', icon: GearSix },
 ]

@@ -1,0 +1,195 @@
+package com.megaschedule.app.portal.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ParsersTest {
+    private fun fixture(name: String): String {
+        val stream = javaClass.classLoader!!.getResourceAsStream("fixtures/$name")
+            ?: error("missing fixture $name")
+        return stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+    }
+
+    @Test
+    fun attendanceDataParsesBothSectionsAndStatuses() {
+        val result = AttendanceParser.parse(fixture("attendance_data.html"))
+        val data = (result as ParseResult.Data).value
+        assertEquals(5, data.rows.size)
+        assertEquals(listOf("present", "absent", "present", "late", "present"), data.rows.map { it.statusKind })
+        assertEquals("Class", data.rows[0].section)
+        assertEquals("Intro to HTML", data.rows[0].topic)
+        assertEquals("Absent", data.rows[1].status)
+        assertEquals("Lab", data.rows[4].section)
+        assertEquals("", data.rows[4].topic)
+        assertTrue(data.rows[1].start.contains("Wed 03, 2026"))
+        assertEquals(2, data.summaries.size)
+        assertEquals("Class", data.summaries[0].section)
+        assertEquals("4", data.summaries[0].recorded)
+        assertEquals("75%", data.summaries[0].percentage)
+        assertEquals("3", data.summaries[0].present)
+        assertEquals("1", data.summaries[0].absent)
+        assertEquals("100%", data.summaries[1].percentage)
+    }
+
+    @Test
+    fun attendanceEmptyTableIsLegitimateEmpty() {
+        assertEquals(ParseResult.Empty, AttendanceParser.parse(fixture("attendance_empty.html")))
+    }
+
+    @Test
+    fun attendanceUnknownStatusClassIsBroken() {
+        val r = AttendanceParser.parse(fixture("attendance_unknown_status.html"))
+        assertTrue(r is ParseResult.Broken)
+        assertEquals(BrokenReason.UNKNOWN_SHAPE, (r as ParseResult.Broken).reason)
+    }
+
+    @Test
+    fun attendanceMissingTableIsBroken() {
+        val r = AttendanceParser.parse(fixture("missing_container.html"))
+        assertEquals(BrokenReason.MISSING_CONTAINER, (r as ParseResult.Broken).reason)
+    }
+
+    @Test
+    fun marksDataParsesSectionsAndScores() {
+        val data = (MarksParser.parse(fixture("marks_data.html")) as ParseResult.Data).value
+        assertEquals(4, data.rows.size)
+        assertEquals(listOf("Quizzes", "Quizzes", "Assignments", "Midterm Marks"), data.rows.map { it.section })
+        assertEquals("Quiz 1", data.rows[0].title)
+        assertEquals("8.0", data.rows[0].obtained)
+        assertEquals("10.0", data.rows[0].total)
+        assertEquals("Mon, 01 January 2026", data.rows[0].date)
+        assertEquals("28.0", data.rows[3].obtained)
+    }
+
+    @Test
+    fun marksEmptyAndUnknownShapes() {
+        assertEquals(ParseResult.Empty, MarksParser.parse(fixture("marks_empty.html")))
+        val unknown = MarksParser.parse(fixture("marks_unknown.html"))
+        assertEquals(BrokenReason.UNKNOWN_SHAPE, (unknown as ParseResult.Broken).reason)
+        val missing = MarksParser.parse(fixture("missing_container.html"))
+        assertEquals(BrokenReason.MISSING_CONTAINER, (missing as ParseResult.Broken).reason)
+    }
+
+    @Test
+    fun assignmentsEmptyAndUnknownItemMarkup() {
+        assertEquals(ParseResult.Empty, AssignmentsParser.parse(fixture("assignments_empty.html")))
+        val items = AssignmentsParser.parse(fixture("assignments_with_items.html"))
+        assertEquals(BrokenReason.UNKNOWN_SHAPE, (items as ParseResult.Broken).reason)
+        val missing = AssignmentsParser.parse(fixture("missing_container.html"))
+        assertEquals(BrokenReason.MISSING_CONTAINER, (missing as ParseResult.Broken).reason)
+    }
+
+    @Test
+    fun coursesFromSetCourseLinks() {
+        val data = CoursesParser.parse(fixture("courses_links.html")) as ParseResult.Data
+        assertEquals(3, data.value.size)
+        assertEquals(CourseRef("201", "CS101 Web Systems"), data.value[0])
+        assertEquals(CourseRef("202", "MATH102 Calculus"), data.value[1])
+        assertEquals(CourseRef("203", "ENG103 Writing"), data.value[2])
+    }
+
+    @Test
+    fun coursesFromDashboardFallback() {
+        val data = CoursesParser.parse(fixture("courses_dashboard.html")) as ParseResult.Data
+        assertEquals(2, data.value.size)
+        assertEquals(CourseRef("301", "Web Systems"), data.value[0])
+        assertEquals(CourseRef("302", "Calculus II"), data.value[1])
+    }
+
+    @Test
+    fun classifiesLoginRedirectByFinalUrlNotStatus() {
+        val state = Classifier.classifyPage(
+            Page.ATTENDANCE,
+            "https://sis.comsats.edu.pk/Login/Index",
+            200,
+            fixture("login_redirect.html"),
+        )
+        assertEquals(BrokenReason.LOGIN_REDIRECT, (state as PageState.Broken).reason)
+    }
+
+    @Test
+    fun classifiesCloudflareChallenge() {
+        val state = Classifier.classifyPage(
+            Page.MARKS,
+            "https://sis.comsats.edu.pk/MarksSummary/Index",
+            403,
+            fixture("cloudflare.html"),
+        )
+        assertEquals(BrokenReason.CLOUDFLARE, (state as PageState.Broken).reason)
+    }
+
+    @Test
+    fun coursePageRedirectedToCoursesIsNoCourseSelected() {
+        val state = Classifier.classifyPage(
+            Page.ATTENDANCE,
+            "https://sis.comsats.edu.pk/Courses",
+            200,
+            fixture("courses_dashboard.html"),
+        )
+        assertEquals(BrokenReason.NO_COURSE_SELECTED, (state as PageState.Broken).reason)
+    }
+
+    @Test
+    fun serverErrorAndMissingContainerAreBroken() {
+        val server = Classifier.classifyPage(Page.MARKS, "https://sis.comsats.edu.pk/MarksSummary/Index", 500, "oops")
+        assertEquals(BrokenReason.SERVER_ERROR, (server as PageState.Broken).reason)
+        val missing = Classifier.classifyPage(
+            Page.ASSIGNMENTS,
+            "https://sis.comsats.edu.pk/Assignments/Index",
+            200,
+            fixture("missing_container.html"),
+        )
+        assertEquals(BrokenReason.MISSING_CONTAINER, (missing as PageState.Broken).reason)
+    }
+
+    @Test
+    fun classifiesValidPagesIntoNormalizedRecords() {
+        val attendance = Classifier.classifyPage(
+            Page.ATTENDANCE,
+            "https://sis.comsats.edu.pk/Attendance/Index",
+            200,
+            fixture("attendance_data.html"),
+        ) as PageState.HasData
+        assertEquals(5, attendance.records.count { it.kind == KIND_ATTENDANCE })
+        assertEquals(2, attendance.records.count { it.kind == KIND_ATTENDANCE_SUMMARY })
+
+        val marks = Classifier.classifyPage(
+            Page.MARKS,
+            "https://sis.comsats.edu.pk/MarksSummary/Index",
+            200,
+            fixture("marks_data.html"),
+        ) as PageState.HasData
+        assertEquals(4, marks.records.size)
+        assertEquals("mark:Quizzes|Quiz 1", marks.records[0].key)
+
+        val assignments = Classifier.classifyPage(
+            Page.ASSIGNMENTS,
+            "https://sis.comsats.edu.pk/Assignments/Index",
+            200,
+            fixture("assignments_empty.html"),
+        )
+        assertEquals(PageState.Empty, assignments)
+    }
+
+    @Test
+    fun allowlistIsExactPathsOnly() {
+        assertTrue(PortalPolicy.isAllowedRequestPath("/Courses"))
+        assertTrue(PortalPolicy.isAllowedRequestPath("/Courses/SetCourse/123"))
+        assertTrue(PortalPolicy.isAllowedRequestPath("/Attendance/Index"))
+        assertTrue(PortalPolicy.isAllowedRequestPath("/Assignments/Index"))
+        assertTrue(PortalPolicy.isAllowedRequestPath("/MarksSummary/Index"))
+
+        assertFalse(PortalPolicy.isAllowedRequestPath("/Courses/Index"))
+        assertFalse(PortalPolicy.isAllowedRequestPath("/Courses/SetCourse/abc"))
+        assertFalse(PortalPolicy.isAllowedRequestPath("/Courses/SetCourse/1/extra"))
+        assertFalse(PortalPolicy.isAllowedRequestPath("/Attendance/MarkPresent"))
+        assertFalse(PortalPolicy.isAllowedRequestPath("/Login/Index"))
+        assertFalse(PortalPolicy.isAllowedRequestPath("/Announcements"))
+        assertTrue(PortalPolicy.isAllowedFollowPath("/Courses/Index"))
+        assertTrue(PortalPolicy.isLoginPath("/Login/Index"))
+        assertTrue(PortalPolicy.isAnnouncementsPath("/Announcements"))
+        assertEquals("/MarksSummary/Index", PortalPolicy.pathOf("https://sis.comsats.edu.pk/MarksSummary/Index?x=1#y"))
+    }
+}

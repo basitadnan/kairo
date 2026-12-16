@@ -137,10 +137,10 @@ export function CoursesScreen() {
               </div>
               <p className="text-right text-xs text-ink-2">
                 {gpa.weighted
-                  ? `${gpa.totalCredits} credits counted · credit-weighted.`
+                  ? `${gpa.totalCredits} credit hours · honor points ÷ credits.`
                   : 'Average of every graded subject.'}
                 <br />
-                Adjust marks or bands below / in Settings.
+                Adjust marks or bands in Settings.
               </p>
             </Card>
           ) : (
@@ -170,8 +170,8 @@ export function CoursesScreen() {
                             : 'No mark yet'}
                       </p>
                     </div>
-                    <span className="tnum shrink-0 font-mono text-sm text-ink" title={grade ? `${grade.points.toFixed(1)} grade points` : undefined}>
-                      {grade ? grade.points.toFixed(1) : '—'}
+                    <span className="tnum shrink-0 font-mono text-sm text-ink" title={grade ? `${grade.points.toFixed(2)} grade points` : undefined}>
+                      {grade ? grade.points.toFixed(2) : '—'}
                     </span>
                   </div>
                 )
@@ -182,7 +182,9 @@ export function CoursesScreen() {
 
         <p className="text-xs leading-relaxed text-ink-2">
           Editing a course renames it everywhere. Deleting it also removes its weekly classes; exams and tasks keep their history.
-          A mark (0–100) gives a subject its GPA points; add credits to make the GPA credit-weighted.
+          Marks follow COMSATS weights — quizzes 15%, assignments 10%, midterm 25%, final 50% (lab: assignments 25%, midterm 25%,
+          final 50%; theory+lab split 75/25 for 4 credits, 67/33 for 3). GPA is credit-weighted (honor points ÷ credit hours) with
+          the COMSATS bands in Settings (A ≥85 4.00 … D ≥50 1.00, F 0.00).
         </p>
       </motion.div>
 

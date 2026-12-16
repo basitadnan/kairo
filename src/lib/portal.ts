@@ -128,6 +128,7 @@ export const PORTAL_PAGES: { page: PortalPage; label: string }[] = [
 const IMPORTED_ASSIGNMENTS_KEY = 'portal-imported-assignments'
 const IMPORTED_MARKS_KEY = 'portal-imported-marks'
 const IMPORTED_COURSES_KEY = 'portal-imported-courses'
+const IMPORTED_CREDITS_KEY = 'portal-credits-defaulted'
 
 export interface PortalImportResult {
   courses: number
@@ -244,35 +245,48 @@ function hasImportableRecords(c: PortalCourseStatus): boolean {
  * no name match yet, so attendance and marks have somewhere to land.
  * Colour is derived from the name so every device picks the same one. A course
  * this import created that the user later deleted is not re-created.
+ * New portal courses default to 3 credit hours (COMSATS standard, editable) so
+ * the credit-weighted GPA works; existing ones get that default once.
  */
 async function ensurePortalCourses(status: PortalStatus, byName: Map<string, Course>): Promise<number> {
   const managed = readManagedCourses()
+  const managedIds = new Set(Object.values(managed))
+  const creditsDefaulted = localStorage.getItem(IMPORTED_CREDITS_KEY) === '1'
   let created = 0
   let dirty = false
+  let creditsChanged = false
   for (const c of status.courses) {
     const name = (c.name || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim()
     if (!name) continue
     const key = normalizeCourseName(name)
-    if (byName.has(key)) continue
-    const knownId = managed[key]
-    if (knownId) {
-      const known = await db.courses.get(knownId)
+    let local = byName.get(key)
+    if (!local && managed[key]) {
+      const known = await db.courses.get(managed[key])
       // User deleted a course this import created: respect that, don't resurrect it.
       if (known?.deleted) continue
       if (known) {
+        local = known
         byName.set(key, known)
-        continue
       }
+    }
+    if (local) {
+      if (local.credits == null && !creditsDefaulted && managedIds.has(local.id)) {
+        await putUpdate(db.courses, local.id, { credits: 3 })
+        byName.set(key, { ...local, credits: 3 })
+        creditsChanged = true
+      }
+      continue
     }
     if (!hasImportableRecords(c)) continue
     const color = COURSE_COLORS[parseInt(shortHash(key), 36) % COURSE_COLORS.length]
-    const rec = await putNew(db.courses, { name, color })
+    const rec = await putNew(db.courses, { name, color, credits: 3 })
     byName.set(key, rec)
     managed[key] = rec.id
     dirty = true
     created++
   }
   if (dirty) localStorage.setItem(IMPORTED_COURSES_KEY, JSON.stringify(managed))
+  if (creditsChanged) localStorage.setItem(IMPORTED_CREDITS_KEY, '1')
   return created
 }
 
@@ -378,8 +392,9 @@ async function importAttendance(status: PortalStatus, byName: Map<string, Course
 
 /**
  * Roll portal marks (all sections, including Quizzes) into Course.markPct as a
- * managed value: fills an empty mark, follows portal changes while the stored
- * mark is still the one it wrote, and leaves a manually entered mark alone.
+ * managed value using COMSATS internal-mark weights (see computeMarksPct):
+ * fills an empty mark, follows portal changes while the stored mark is still
+ * the one it wrote, and leaves a manually entered mark alone.
  */
 async function importMarks(status: PortalStatus, byName: Map<string, Course>): Promise<number> {
   const managed = readManagedMarks()
@@ -388,7 +403,7 @@ async function importMarks(status: PortalStatus, byName: Map<string, Course>): P
   for (const c of status.courses) {
     const local = byName.get(normalizeCourseName(c.name))
     if (!local) continue
-    const pct = computeMarksPct(c.data.MARKS ?? [])
+    const pct = computeMarksPct(c.data.MARKS ?? [], local.credits)
     const plan = planMarkImport(local.markPct, managed[local.id], pct)
     if (plan.write != null) {
       await putUpdate(db.courses, local.id, { markPct: plan.write })

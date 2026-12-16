@@ -14,22 +14,32 @@ export interface GradeBand {
 }
 
 export const GPA_BANDS_KEY = 'gpa.bands'
+const GPA_BANDS_VERSION_KEY = 'gpa.bandsVersion'
+const GPA_BANDS_VERSION = '2'
 
+/** COMSATS grading scale (comsatsplus.com/calculator): A ≥85 4.00 … D ≥50 1.00, F 0.00. */
 export const DEFAULT_BANDS: GradeBand[] = [
-  { letter: 'A+', minPct: 90, points: 4.0 },
-  { letter: 'A', minPct: 85, points: 3.7 },
-  { letter: 'A-', minPct: 80, points: 3.3 },
-  { letter: 'B+', minPct: 75, points: 3.0 },
-  { letter: 'B', minPct: 70, points: 2.7 },
-  { letter: 'B-', minPct: 65, points: 2.3 },
-  { letter: 'C+', minPct: 60, points: 2.0 },
-  { letter: 'C', minPct: 55, points: 1.7 },
-  { letter: 'C-', minPct: 50, points: 1.3 },
-  { letter: 'D', minPct: 40, points: 1.0 },
+  { letter: 'A', minPct: 85, points: 4.0 },
+  { letter: 'A-', minPct: 80, points: 3.66 },
+  { letter: 'B+', minPct: 75, points: 3.33 },
+  { letter: 'B', minPct: 71, points: 3.0 },
+  { letter: 'B-', minPct: 68, points: 2.66 },
+  { letter: 'C+', minPct: 64, points: 2.33 },
+  { letter: 'C', minPct: 61, points: 2.0 },
+  { letter: 'C-', minPct: 58, points: 1.66 },
+  { letter: 'D+', minPct: 54, points: 1.33 },
+  { letter: 'D', minPct: 50, points: 1.0 },
   { letter: 'F', minPct: 0, points: 0 },
 ]
 
 export async function loadBands(): Promise<GradeBand[]> {
+  const version = await getSetting(GPA_BANDS_VERSION_KEY)
+  if (version !== GPA_BANDS_VERSION) {
+    // One-time switch to the COMSATS scale: older saved bands (old defaults or hand-entered) are replaced.
+    await setSetting(GPA_BANDS_KEY, JSON.stringify(DEFAULT_BANDS))
+    await setSetting(GPA_BANDS_VERSION_KEY, GPA_BANDS_VERSION)
+    return DEFAULT_BANDS
+  }
   const raw = await getSetting(GPA_BANDS_KEY)
   if (!raw) return DEFAULT_BANDS
   try {
@@ -41,11 +51,12 @@ export async function loadBands(): Promise<GradeBand[]> {
   }
 }
 
-export function saveBands(bands: GradeBand[]): Promise<void> {
+export async function saveBands(bands: GradeBand[]): Promise<void> {
   const clean = [...bands]
     .sort((a, b) => b.minPct - a.minPct)
     .map((b) => ({ letter: b.letter.trim() || '?', minPct: clampNum(b.minPct, 0, 100), points: clampNum(b.points, 0, 10) }))
-  return setSetting(GPA_BANDS_KEY, JSON.stringify(clean))
+  await setSetting(GPA_BANDS_KEY, JSON.stringify(clean))
+  await setSetting(GPA_BANDS_VERSION_KEY, GPA_BANDS_VERSION)
 }
 
 /** Band for a mark; bands must be sorted descending by minPct. */

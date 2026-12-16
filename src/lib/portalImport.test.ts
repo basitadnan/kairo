@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   computeMarksPct,
   isPortalAttendanceId,
+  markComponent,
   matchSlotFor,
   normalizeCourseName,
   parsePortalDate,
@@ -28,10 +29,10 @@ const slot = (over: Partial<ClassSlot>): ClassSlot => ({
   ...over,
 })
 
-const mark = (obtained: string, total: string, section = 'Quizzes'): PortalRecord => ({
-  key: `mark:${section}|${obtained}`,
+const mark = (section: string, obtained: string, total: string, title = 'Item'): PortalRecord => ({
+  key: `mark:${section}|${title}`,
   kind: 'mark',
-  fields: { section, title: 'Quiz', obtained, total, date: 'Monday, 21 September 2026' },
+  fields: { section, title, obtained, total, date: 'Monday, 21 September 2026' },
 })
 
 test('parsePortalDate reads portal attendance and marks date formats', () => {
@@ -96,21 +97,69 @@ test('matchSlotFor matches course, weekday, start minute and validity window', (
   assert.equal(matchSlotFor([slot({ validFrom: '2027-01-01' })], 'c1', '2026-12-07', 750), undefined)
 })
 
-test('computeMarksPct aggregates all mark sections and ignores junk', () => {
+test('markComponent maps portal section heads to COMSATS components', () => {
+  assert.equal(markComponent('Quizzes'), 'quizzes')
+  assert.equal(markComponent('Assignments'), 'assignments')
+  assert.equal(markComponent('Midterm Marks'), 'midterm')
+  assert.equal(markComponent('Final Marks'), 'final')
+  assert.equal(markComponent('Lab Assignments'), 'labAssignments')
+  assert.equal(markComponent('Lab Midterm Marks'), 'labMidterm')
+  assert.equal(markComponent('Lab Final Marks'), 'labFinal')
+  assert.equal(markComponent('Sessional'), undefined)
+  assert.equal(markComponent(''), undefined)
+})
+
+test('computeMarksPct uses COMSATS theory weights when every component is posted', () => {
   const records = [
-    mark('8.0', '10.0', 'Quizzes'),
-    mark('9.5', '10.0', 'Quizzes'),
-    mark('9.0', '10.0', 'Assignments'),
-    mark('28.0', '30.0', 'Midterm Marks'),
-    mark('', '', 'Final Marks'),
-    mark('abc', '10.0', 'Quizzes'),
-    mark('5.0', '0', 'Quizzes'),
+    mark('Quizzes', '8.0', '10.0', 'Quiz 1'),
+    mark('Quizzes', '9.5', '10.0', 'Quiz 2'), // 87.5%
+    mark('Assignments', '9.0', '10.0'), // 90%
+    mark('Midterm Marks', '28.0', '30.0'), // 93.33%
+    mark('Final Marks', '40.0', '50.0'), // 80%
+  ]
+  // .15*87.5 + .10*90 + .25*93.333 + .50*80 = 85.458 → 85
+  assert.equal(computeMarksPct(records), 85)
+})
+
+test('computeMarksPct renormalises over posted components (no final yet)', () => {
+  const records = [
+    mark('Quizzes', '8.0', '10.0', 'Quiz 1'),
+    mark('Quizzes', '9.5', '10.0', 'Quiz 2'), // 87.5%, weight .15
+    mark('Assignments', '9.0', '10.0'), // 90%, weight .10
+    mark('Midterm Marks', '28.0', '30.0'), // 93.33%, weight .25
+  ]
+  // (13.125 + 9 + 23.333) / 0.5 = 90.917 → 91
+  assert.equal(computeMarksPct(records), 91)
+})
+
+test('computeMarksPct blends theory and lab by credit hours', () => {
+  const records = [
+    mark('Quizzes', '7', '10'),
+    mark('Assignments', '7', '10'),
+    mark('Midterm Marks', '7', '10'), // theory 70%
+    mark('Lab Assignments', '9', '10'),
+    mark('Lab Midterm Marks', '9', '10'),
+    mark('Lab Final Marks', '9', '10'), // lab 90%
+  ]
+  assert.equal(computeMarksPct(records, 4), 75) // .75*70 + .25*90
+  assert.equal(computeMarksPct(records, 3), 77) // .67*70 + .33*90 = 76.6 → 77
+  assert.equal(computeMarksPct(records, 2), 80) // 50/50
+  assert.equal(computeMarksPct(records), 77) // missing credits count as 3
+})
+
+test('computeMarksPct ignores unknown sections and junk rows, clamps 0–100', () => {
+  const records = [
+    mark('Sessional', '10', '10'),
+    mark('Quizzes', '', ''),
+    mark('Quizzes', 'abc', '10'),
+    mark('Quizzes', '5', '0'),
+    mark('Quizzes', '5', '10'), // 50%
     { key: 'attendance_summary:Class', kind: 'attendance_summary', fields: { percentage: '50' } },
   ]
-  // 54.5 / 60 = 90.83 → 91
-  assert.equal(computeMarksPct(records), 91)
+  assert.equal(computeMarksPct(records), 50)
   assert.equal(computeMarksPct([]), undefined)
-  assert.equal(computeMarksPct([mark('12', '10')]), 100)
+  assert.equal(computeMarksPct([mark('Sessional', '10', '10')]), undefined)
+  assert.equal(computeMarksPct([mark('Quizzes', '12', '10')]), 100)
 })
 
 test('planMarkImport fills empty marks, updates its own, never overrides manual marks', () => {

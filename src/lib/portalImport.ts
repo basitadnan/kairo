@@ -140,24 +140,98 @@ export function matchSlotFor(
   )
 }
 
-/**
- * Current marks percentage for a course from all portal mark rows (including
- * the "Quizzes" section): sum(obtained) / sum(total), rounded, clamped 0–100.
- * Rows without numeric obtained/total are ignored.
- */
-export function computeMarksPct(records: PortalRecord[]): number | undefined {
+type TheoryComponent = 'quizzes' | 'assignments' | 'midterm' | 'final'
+type LabComponent = 'labAssignments' | 'labMidterm' | 'labFinal'
+export type MarkComponent = TheoryComponent | LabComponent
+
+/** COMSATS PLUS internal-marks weights (comsatsplus.com/calculator/internal-marks). */
+export const THEORY_WEIGHTS: Record<TheoryComponent, number> = {
+  quizzes: 0.15,
+  assignments: 0.1,
+  midterm: 0.25,
+  final: 0.5,
+}
+export const LAB_WEIGHTS: Record<LabComponent, number> = {
+  labAssignments: 0.25,
+  labMidterm: 0.25,
+  labFinal: 0.5,
+}
+
+/** Map a portal marks section head to its COMSATS component, or undefined if unknown. */
+export function markComponent(section: string): MarkComponent | undefined {
+  const s = (section || '').trim().toLowerCase()
+  if (!s) return undefined
+  const isLab = s.startsWith('lab')
+  if (isLab) {
+    if (s.includes('assign')) return 'labAssignments'
+    if (s.includes('mid')) return 'labMidterm'
+    if (s.includes('final')) return 'labFinal'
+    return undefined
+  }
+  if (s.includes('quiz')) return 'quizzes'
+  if (s.includes('assign')) return 'assignments'
+  if (s.includes('mid')) return 'midterm'
+  if (s.includes('final')) return 'final'
+  return undefined
+}
+
+function componentPct(records: PortalRecord[], comp: MarkComponent): number | undefined {
   let obtained = 0
   let total = 0
   for (const r of records) {
-    if (r.kind !== 'mark') continue
+    if (r.kind !== 'mark' || markComponent(r.fields.section || '') !== comp) continue
     const o = Number((r.fields.obtained || '').trim())
     const t = Number((r.fields.total || '').trim())
     if (!Number.isFinite(o) || !Number.isFinite(t) || t <= 0 || o < 0) continue
     obtained += o
     total += t
   }
-  if (total <= 0) return undefined
-  return Math.min(100, Math.max(0, Math.round((obtained / total) * 100)))
+  return total > 0 ? (obtained / total) * 100 : undefined
+}
+
+function weightedAvg(parts: { pct: number | undefined; weight: number }[]): number | undefined {
+  let sum = 0
+  let weightSum = 0
+  for (const p of parts) {
+    if (p.pct == null) continue
+    sum += p.pct * p.weight
+    weightSum += p.weight
+  }
+  return weightSum > 0 ? sum / weightSum : undefined
+}
+
+/**
+ * Current subject percentage from portal mark rows using COMSATS PLUS criteria:
+ * theory = quizzes 15% + assignments 10% + midterm 25% + final 50%;
+ * lab = lab assignments 25% + lab midterm 25% + lab final 50%;
+ * theory+lab blended by credit hours (4 cr → 75/25, 3 cr → 67/33, else 50/50;
+ * missing credits count as 3). Components with no posted marks yet are left
+ * out and the remaining weights are renormalised, so a mid-semester percentage
+ * reflects what has been marked so far; with every component posted this equals
+ * the site's formula exactly.
+ */
+export function computeMarksPct(records: PortalRecord[], credits?: number): number | undefined {
+  const theory = weightedAvg([
+    { pct: componentPct(records, 'quizzes'), weight: THEORY_WEIGHTS.quizzes },
+    { pct: componentPct(records, 'assignments'), weight: THEORY_WEIGHTS.assignments },
+    { pct: componentPct(records, 'midterm'), weight: THEORY_WEIGHTS.midterm },
+    { pct: componentPct(records, 'final'), weight: THEORY_WEIGHTS.final },
+  ])
+  const lab = weightedAvg([
+    { pct: componentPct(records, 'labAssignments'), weight: LAB_WEIGHTS.labAssignments },
+    { pct: componentPct(records, 'labMidterm'), weight: LAB_WEIGHTS.labMidterm },
+    { pct: componentPct(records, 'labFinal'), weight: LAB_WEIGHTS.labFinal },
+  ])
+  let pct: number | undefined
+  if (theory != null && lab != null) {
+    const cr = credits != null && credits > 0 ? credits : 3
+    const theoryWeight = cr === 4 ? 0.75 : cr === 3 ? 0.67 : 0.5
+    pct = theoryWeight * theory + (1 - theoryWeight) * lab
+  } else {
+    pct = theory ?? lab
+  }
+  if (pct == null) return undefined
+  return Math.min(100, Math.max(0, Math.round(pct)))
 }
 
 export interface MarkImportPlan {

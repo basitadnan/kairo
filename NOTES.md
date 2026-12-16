@@ -7,7 +7,10 @@
 - **Android**: Capacitor Android project in `android/` (AGP 8.2.1, Gradle 8.7,
   compileSdk/targetSdk 34, minSdk 22). Native code is Java; Capacitor plugins are
   registered in `MainActivity.onCreate` before `super.onCreate`.
-- **No web test runner** exists in the repo. Android has JUnit 4 (`app/src/test`).
+- **No web test runner** was in the repo; `npm run test:portal` now bundles
+  `src/lib/portalImport.test.ts` with the existing `esbuild` binary and runs it
+  with Node's built-in `node:test` (no new dependencies). Android has JUnit 4
+  (`app/src/test`).
 
 ## Build / test commands (Windows PowerShell)
 
@@ -17,6 +20,7 @@ $env:JAVA_HOME = 'C:\Users\lenovo\.jdks\jbr-17.0.14'   # JDK 17 required by AGP 
 # Web
 npm ci
 npm run typecheck
+npm run test:portal   # pure portal-import mapping tests (node:test via esbuild)
 npm run build
 
 # Android unit tests + debug APK
@@ -81,6 +85,62 @@ Findings that differ from / extend the brief:
   notifications, WebView login activity, Capacitor plugin, boot receiver.
 - `android/app/src/test/...` + `src/test/resources/fixtures/` — synthetic HTML
   fixtures and JUnit tests.
-- `src/lib/portal.ts` — Capacitor bridge + assigning portal assignments to Tasks.
+- `src/lib/portal.ts` — Capacitor bridge + `syncPortalImports()` (copies portal
+  data into Kairo's own tables; see below).
+- `src/lib/portalImport.ts` + `portalImport.test.ts` — pure mapping helpers
+  (portal date/time parsing, slot matching, marks %, mark-import plan,
+  deterministic attendance id) and their tests.
 - `src/screens/PortalScreen.tsx`, `src/screens/PortalSettingsScreen.tsx` — UI.
 - No Convex code is touched; all portal data stays on the device.
+
+## Portal → Kairo data import
+
+`syncPortalImports()` runs in JS when the app opens/is visible and every 15 s
+while visible (same trigger as the original assignment import). It skips when
+`status.dryRun` is on or the platform is not native, and each import step is
+isolated so one failure can't block the others.
+
+- **Courses** — a portal course with importable data and no local course of the
+  same name (case/space-insensitive) gets a local `Course` created, colour
+  derived from a hash of the name. Ids of courses the import created are kept in
+  `localStorage["portal-imported-courses"]`; if the user deletes one it is not
+  re-created.
+- **Assignments → Tasks** (unchanged behaviour) — `putNew(db.assignments, ...)`,
+  marker `${course.id}|${rec.key}` in `localStorage["portal-imported-assignments"]`,
+  never deleted when the portal drops them.
+- **Attendance → Attendance** — one row per portal `attendance` record (summaries
+  are ignored). `start` text is parsed for the local `yyyy-MM-dd` date and the
+  start minute; if a local `ClassSlot` matches course + weekday + start minute
+  (within the slot's validity window) the row gets that `slotId`, otherwise it is
+  course-level. Id is deterministic:
+  `portal-att-<courseId>-<dateISO>-<hash(section|start)>`, so re-imports update
+  in place (status/note only) and two devices converge. A row the user deleted
+  is not resurrected. Manual marks win: no portal row is added on top of a
+  non-portal record already covering that course/day (or that slot). `note` is
+  `CUOnline · <section> · <topic>` (placeholder topics like `—` dropped).
+  `auto` is never set. Status kinds map `present`/`absent`/`late` only.
+- **Marks + quizzes → `Course.markPct`** — all portal mark rows of a course
+  (every section, including `Quizzes`) are rolled up as
+  `round(sum(obtained) / sum(total) * 100)`, clamped 0–100; rows without numeric
+  obtained/total are ignored. `markPct` is treated as a managed value: filled
+  when empty, updated while it still equals the value the import last wrote
+  (`localStorage["portal-imported-marks"]`), and left alone once the user has
+  entered their own mark. No new table / no Convex schema change.
+
+Portal-imported rows are ordinary local rows in synced tables (`assignments`,
+`attendance`, `courses`), so when the user is signed in to Supabase sync they
+are mirrored like manually created records. Snapshots, cookies and the portal
+session remain device-only. This is unchanged from the original assignment
+import; no Convex code was modified.
+
+## Notifications verification
+
+`PortalMonitor.sendTestNotification()` posts a sample alert through
+`PortalNotifier.notifyChanges()` — the same path real change alerts use — and
+reports whether notifications are allowed. Portal settings → Notifications →
+**Send test** calls it. Verified on the Infinix (debug build
+`com.megaschedule.app.portaldev`): alert posted on channel `portal_alerts`
+(importance DEFAULT, auto-cancel, title "Kairo test alert"), and the foreground
+service posted its ongoing notification on `portal_service` during Refresh now.
+Real change alerts still depend on the portal reporting a change after the
+silent baseline; no real change occurred during verification.

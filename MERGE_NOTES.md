@@ -14,6 +14,7 @@ No Convex files or schemas were changed. All portal data stays on the device.
 - `42332f8` portal: add Android glue (FGS, cookie vault, store, HTTP allowlist, login WebView, plugin)
 - `e2c78c9` portal: add Portal and settings screens, plugin bridge, Tasks auto-import
 - final commit adds this file.
+- `45a6214` portal: import attendance and marks into Kairo, add test notification (see "Portal data import + notification test" below)
 
 ## Existing files modified
 
@@ -139,3 +140,33 @@ The **Assignments** real capture available before this work was only the empty s
 - Debug builds use app ID `com.megaschedule.app.portaldev` and label "Kairo Portal" (via `android/app/src/debug/res/values/strings.xml`), so they coexist with an installed release Kairo. Release builds keep `com.megaschedule.app`. The two apps do not share local data; debug is signed with the local debug key.
 - Live `/Courses` dashboard rows with 0% attendance have no `div#bar_<id>-Class`; their course ID is read from the row's `onclick` (`/Courses/SetCourse/<id>`). Courses with no classes return `p.sis-empty-inline.is-info` on Attendance and are classified legitimately Empty. `SampleRedactor` masks inline `on*` handlers instead of removing them, and samples are deduplicated by content hash.
 - `MERGE_NOTES.md` is added in its own commit; the three pre-existing uncommitted user edits remain untouched.
+
+## Portal data import + notification test (`45a6214`)
+
+**Files**
+- `src/lib/portalImport.ts` (new) — pure helpers: portal date/time parsing, course-name normalisation, slot matching, marks roll-up, mark-import plan, deterministic attendance id.
+- `src/lib/portalImport.test.ts` (new) — 8 `node:test` cases for those helpers.
+- `src/lib/portal.ts` — `syncPortalAssignments()` replaced by `syncPortalImports()`, which also imports attendance rows into `db.attendance` and rolls marks/quizzes into `Course.markPct` (managed value; manual marks win). Creates local courses for portal courses with importable data (deleted auto-created courses are not re-created). Dry run imports nothing.
+- `src/App.tsx` — calls `syncPortalImports()` on open/visible + every 15 s while visible (same schedule as before).
+- `src/screens/PortalSettingsScreen.tsx` — Notifications row gets **Send test** when allowed; dry-run hint mentions all imports.
+- `src/screens/PortalScreen.tsx` — dry-run copy mentions Tasks/Attendance/Courses.
+- `android/.../portal/PortalMonitorPlugin.kt` — `sendTestNotification()` posts a sample alert via `PortalNotifier.notifyChanges()`.
+- `package.json` — `test:portal` script (esbuild bundle → `node node:test`; no new dependencies).
+
+**Mapping rules**
+- Attendance: portal `attendance` rows only; `start` gives `yyyy-MM-dd` + start minute; matched to a local slot by course + weekday + start minute when possible; deterministic id `portal-att-<courseId>-<dateISO>-<hash(section|start)>`; updates its own rows in place, never resurrects deleted rows, skips when a manual (non-portal) record already covers that course/day or slot; `statusKind` present/absent/late only; no `auto` flag.
+- Marks/quizzes: `round(sum(obtained)/sum(total)*100)` over all mark sections of the course (Quizzes included), clamped 0–100; fills `Course.markPct` when empty, follows portal changes while it still equals the last imported value, leaves manual marks alone. No new table, no Convex change.
+- Assignments: unchanged.
+
+**Sync flag:** portal-imported rows live in the existing synced tables (`assignments`, `attendance`, `courses`), so if the user is signed in to Supabase sync they are mirrored like manual rows. No Convex code/schema was changed; portal snapshots/cookies stay device-only.
+
+**Verified on device (Infinix, debug `com.megaschedule.app.portaldev`)**
+- `npm run typecheck`, `npm run test:portal` (8/8), `npm run build`, `npx cap copy android`, `gradlew testDebugUnitTest assembleDebug` (37 Android tests, 0 failures) all pass.
+- App launch imported: 7 local courses (markPct 82/83/91/85/86/95/30, matching portal sums e.g. 59.5/73 → 82, 15/50 → 30), 134 attendance rows (130 present, 4 absent), 0 assignments (portal shows none). Re-launch + a full Refresh-now sweep kept counts at 7/134 (idempotent).
+- Attendance screen shows 130/134 (97%) with per-course rows; Courses screen lists the 7 courses with their % + grade letters.
+- **Send test** tapped in Portal settings: alert posted on `portal_alerts` (importance 3, auto-cancel, title "Kairo test alert"). Refresh now started `PortalService` as foreground with ongoing notification on `portal_service`. A real portal change was not available during verification, so a live change alert was not observed — the test alert uses the same `notifyChanges()` path.
+
+**Still manual / limits**
+- Portal assignments list is still the empty state; non-empty assignment markup remains unsupported (parser stays BROKEN + sample).
+- Courses created by the import have no credits/timetable slots, so GPA stays hidden until the user adds credits/slots.
+- App must be open/visible for imports to run (JS layer, 15 s tick).

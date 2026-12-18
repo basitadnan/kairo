@@ -185,6 +185,9 @@ object MarksParser {
 
 object AssignmentsParser {
     private val EMPTY_PHRASE = Regex("no assignments", RegexOption.IGNORE_CASE)
+    private val DATE_TIME = Regex(
+        """^(\d{1,2})/(\d{1,2})/(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp][Mm])?$""",
+    )
 
     fun parse(html: String): ParseResult<AssignmentsData> {
         val doc = Jsoup.parse(html)
@@ -196,7 +199,50 @@ object AssignmentsParser {
             if (EMPTY_PHRASE.containsMatchIn(text)) return ParseResult.Empty
             return ParseResult.Broken(BrokenReason.UNKNOWN_SHAPE, "unrecognized empty-state message")
         }
-        // Non-empty assignment list markup has not been seen yet; never guess.
-        return ParseResult.Broken(BrokenReason.UNKNOWN_SHAPE, "assignment list markup not yet supported")
+        val table = wrap.selectFirst("table.asg-table")
+            ?: return ParseResult.Broken(BrokenReason.UNKNOWN_SHAPE, "no table.asg-table")
+        val body = table.selectFirst("tbody") ?: return ParseResult.Empty
+        val rows = ArrayList<AssignmentRow>()
+        for (tr in body.children().toList().filter { it.tagName() == "tr" }) {
+            val titleEl = tr.selectFirst("td.asg-title")
+                ?: return ParseResult.Broken(BrokenReason.UNKNOWN_SHAPE, "assignment row missing title cell")
+            val title = norm(titleEl.text())
+            if (title.isEmpty()) return ParseResult.Broken(BrokenReason.UNKNOWN_SHAPE, "assignment row has empty title")
+            // Portal columns: #, title, posted date, due date, weight, type, actions, submitted.
+            val due = tr.select("td.asg-muted").getOrNull(1)?.let { norm(it.text()) }.orEmpty()
+            rows += AssignmentRow(title, due, portalDateTimeIso(due).orEmpty())
+        }
+        if (rows.isEmpty()) return ParseResult.Empty
+        return ParseResult.Data(AssignmentsData(rows))
+    }
+
+    /**
+     * Portal timestamps look like "24/12/2026 11:59:00 PM" (day-first, like the
+     * portal's other date labels). Returns local ISO "yyyy-MM-ddTHH:mm:ss" so
+     * JS Date.parse gets an unambiguous value, or null if unrecognised.
+     */
+    internal fun portalDateTimeIso(text: String): String? {
+        val m = DATE_TIME.matchEntire(text.trim()) ?: return null
+        val a = m.groupValues[1].toInt()
+        val b = m.groupValues[2].toInt()
+        val year = m.groupValues[3].toInt()
+        var hour = m.groupValues[4].toInt()
+        val minute = m.groupValues[5].toInt()
+        val second = m.groupValues[6].ifEmpty { "0" }.toInt()
+        val meridiem = m.groupValues[7].uppercase()
+        val day: Int
+        val month: Int
+        when {
+            a > 12 && b <= 12 -> { day = a; month = b }
+            b > 12 && a <= 12 -> { day = b; month = a }
+            else -> { day = a; month = b }
+        }
+        if (month !in 1..12 || day !in 1..31 || minute !in 0..59 || second !in 0..59) return null
+        if (meridiem == "AM" || meridiem == "PM") {
+            if (hour !in 1..12) return null
+            if (meridiem == "AM" && hour == 12) hour = 0
+            if (meridiem == "PM" && hour < 12) hour += 12
+        } else if (hour !in 0..23) return null
+        return "%04d-%02d-%02dT%02d:%02d:%02d".format(year, month, day, hour, minute, second)
     }
 }

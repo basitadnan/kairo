@@ -157,4 +157,12 @@ class DiffTest {
         assertEquals(ChangeKind.REMOVAL, second.changes[0].kind)
         assertTrue(second.changes[0].message.contains("Lab 3"))
     }
+
+    @Test
+    fun attendanceMessageIgnoresPlaceholderTopics() {
+        val row = attRow("—", "present")
+        val result = DiffEngine.diff(Page.ATTENDANCE, course, emptyList(), listOf(row), emptyMap())
+        assertEquals(1, result.changes.size)
+        assertEquals("Attendance: Present (Class)", result.changes[0].message)
+    }
 }

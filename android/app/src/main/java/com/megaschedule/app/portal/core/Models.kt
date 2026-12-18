@@ -77,7 +77,7 @@ data class MarkRow(
 
 data class MarksData(val rows: List<MarkRow>)
 
-data class AssignmentRow(val title: String, val dueDate: String)
+data class AssignmentRow(val title: String, val dueDate: String, val dueAt: String = "")
 
 data class AssignmentsData(val rows: List<AssignmentRow>)
 
@@ -138,6 +138,7 @@ object RecordMapper {
             fields = linkedMapOf(
                 "title" to r.title,
                 "due" to r.dueDate,
+                "dueAt" to r.dueAt,
             ),
         )
     }

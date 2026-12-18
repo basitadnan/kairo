@@ -73,7 +73,7 @@ object DiffEngine {
                         if (isAbsent && !wasAbsent) {
                             emit(ChangeKind.NEW_ABSENCE, absenceText(rec.fields))
                         } else {
-                            val topic = rec.fields["topic"].orEmpty()
+                            val topic = cleanTopic(rec.fields["topic"].orEmpty())
                             emit(
                                 ChangeKind.ATTENDANCE_CHANGE,
                                 "Attendance updated: $topic ${old.fields["status"]} → ${rec.fields["status"]}".trim(),
@@ -143,8 +143,14 @@ object DiffEngine {
         }.trim()
     }
 
+    /** Portal rows without a topic render as "—" / "-" / "."; treat those as empty. */
+    private fun cleanTopic(raw: String): String {
+        val t = raw.trim()
+        return if (t.isEmpty() || t.all { it == '—' || it == '–' || it == '-' || it == '.' }) "" else t
+    }
+
     private fun absenceText(f: Map<String, String>): String {
-        val topic = f["topic"].orEmpty()
+        val topic = cleanTopic(f["topic"].orEmpty())
         val section = f["section"].orEmpty()
         val start = f["start"].orEmpty()
         val where = listOf(section, start).filter { it.isNotEmpty() }.joinToString(" ")
@@ -154,7 +160,7 @@ object DiffEngine {
 
     private fun attendanceAddedText(f: Map<String, String>): String {
         val status = f["status"].orEmpty()
-        val topic = f["topic"].orEmpty()
+        val topic = cleanTopic(f["topic"].orEmpty())
         val section = f["section"].orEmpty()
         return "Attendance: $status${if (topic.isEmpty()) "" else " — $topic"}${if (section.isEmpty()) "" else " ($section)"}"
     }
@@ -169,7 +175,7 @@ object DiffEngine {
     private fun removalText(old: PortalRecord): String = when (old.kind) {
         KIND_ATTENDANCE_SUMMARY -> "Attendance summary missing: ${old.fields["section"].orEmpty()}"
         KIND_ATTENDANCE -> {
-            val topic = old.fields["topic"].orEmpty()
+            val topic = cleanTopic(old.fields["topic"].orEmpty())
             val section = old.fields["section"].orEmpty()
             val start = old.fields["start"].orEmpty()
             val where = listOf(section, start).filter { it.isNotEmpty() }.joinToString(" ")

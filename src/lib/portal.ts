@@ -377,7 +377,8 @@ async function importAssignments(status: PortalStatus, byName: Map<string, Cours
       if (seen.has(id)) continue
       const title = (rec.fields.title || '').trim() || 'CUOnline assignment'
       const due = (rec.fields.due || '').trim()
-      const parsed = due ? Date.parse(due) : NaN
+      const dueAtText = (rec.fields.dueAt || due).trim()
+      const parsed = dueAtText ? Date.parse(dueAtText) : NaN
       await putNew(db.assignments, {
         title,
         courseId: local?.id,

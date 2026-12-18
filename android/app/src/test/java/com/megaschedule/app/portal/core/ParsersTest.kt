@@ -86,10 +86,42 @@ class ParsersTest {
     @Test
     fun assignmentsEmptyAndUnknownItemMarkup() {
         assertEquals(ParseResult.Empty, AssignmentsParser.parse(fixture("assignments_empty.html")))
-        val items = AssignmentsParser.parse(fixture("assignments_with_items.html"))
-        assertEquals(BrokenReason.UNKNOWN_SHAPE, (items as ParseResult.Broken).reason)
+        val unknown = AssignmentsParser.parse(fixture("assignments_unknown.html"))
+        assertEquals(BrokenReason.UNKNOWN_SHAPE, (unknown as ParseResult.Broken).reason)
         val missing = AssignmentsParser.parse(fixture("missing_container.html"))
         assertEquals(BrokenReason.MISSING_CONTAINER, (missing as ParseResult.Broken).reason)
+    }
+
+    @Test
+    fun assignmentsTableParsesRowsAndDueDates() {
+        val data = (AssignmentsParser.parse(fixture("assignments_with_items.html")) as ParseResult.Data).value
+        assertEquals(2, data.rows.size)
+        assertEquals("Essay 1", data.rows[0].title)
+        assertEquals("24/12/2026 11:59:00 PM", data.rows[0].dueDate)
+        assertEquals("2026-12-24T23:59:00", data.rows[0].dueAt)
+        assertEquals("Presentation", data.rows[1].title)
+        assertEquals("2027-01-05T09:00:00", data.rows[1].dueAt)
+    }
+
+    @Test
+    fun assignmentDueDateParserHandlesBothMeridiemsAndJunk() {
+        assertEquals("2026-12-24T00:30:00", AssignmentsParser.portalDateTimeIso("24/12/2026 12:30:00 AM"))
+        assertEquals("2026-12-24T12:05:00", AssignmentsParser.portalDateTimeIso("24/12/2026 12:05:00 PM"))
+        assertEquals("2026-12-24T23:59:00", AssignmentsParser.portalDateTimeIso("24/12/2026 23:59"))
+        assertEquals("2026-12-24T09:00:00", AssignmentsParser.portalDateTimeIso("12/24/2026 9:00:00 AM"))
+        assertEquals(null, AssignmentsParser.portalDateTimeIso(""))
+        assertEquals(null, AssignmentsParser.portalDateTimeIso("—"))
+        assertEquals(null, AssignmentsParser.portalDateTimeIso("32/13/2026 9:00:00 AM"))
+    }
+
+    @Test
+    fun assignmentsRealRedactedSampleParses() {
+        // Redacted capture of the actual portal page with one posted assignment.
+        val data = (AssignmentsParser.parse(fixture("assignments_real_redacted.html")) as ParseResult.Data).value
+        assertEquals(1, data.rows.size)
+        assertTrue(data.rows[0].title.startsWith("x"))
+        assertEquals("00/00/0000 00:00:00 xx", data.rows[0].dueDate)
+        assertEquals("", data.rows[0].dueAt)
     }
 
     @Test

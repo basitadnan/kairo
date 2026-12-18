@@ -4,6 +4,7 @@ enum class ChangeKind {
     NEW_ABSENCE,
     ATTENDANCE_CHANGE,
     NEW_ASSIGNMENT,
+    NEW_QUIZ,
     NEW_MARK,
     MARK_CHANGED,
     REMOVAL,
@@ -64,6 +65,12 @@ object DiffEngine {
                         val msg = if (due.isEmpty()) "New assignment: $title" else "New assignment: $title (due $due)"
                         emit(ChangeKind.NEW_ASSIGNMENT, msg, AssignmentRow(title, due))
                     }
+                    KIND_QUIZ -> {
+                        val title = rec.fields["title"].orEmpty()
+                        val due = rec.fields["due"].orEmpty()
+                        val msg = if (due.isEmpty()) "New quiz: $title" else "New quiz: $title (due $due)"
+                        emit(ChangeKind.NEW_QUIZ, msg)
+                    }
                 }
             } else if (old.fields != rec.fields) {
                 when (rec.kind) {
@@ -91,15 +98,17 @@ object DiffEngine {
                             emit(ChangeKind.MARK_CHANGED, "${rec.fields["title"].orEmpty()}: $oldScore → $newScore")
                         }
                     }
-                    KIND_ASSIGNMENT -> Unit
+                    KIND_ASSIGNMENT, KIND_QUIZ -> Unit
                 }
             }
         }
 
         // 2. Records that were missing on the previous sweep: notify only if still missing now.
+        // Assignments and quizzes are exempt: the portal drops them once their deadline passes.
         val pendingOut = LinkedHashMap<String, PortalRecord>()
         for ((key, old) in pending) {
             if (curByKey.containsKey(key)) continue
+            if (isDeadlineDropped(old.kind)) continue
             emit(ChangeKind.REMOVAL, removalText(old))
         }
 
@@ -107,11 +116,14 @@ object DiffEngine {
         for (old in previous) {
             if (curByKey.containsKey(old.key)) continue
             if (pending.containsKey(old.key)) continue
+            if (isDeadlineDropped(old.kind)) continue
             pendingOut[old.key] = old
         }
 
         return DiffResult(baseline = false, changes = changes, pendingRemovals = pendingOut)
     }
+
+    private fun isDeadlineDropped(kind: String): Boolean = kind == KIND_ASSIGNMENT || kind == KIND_QUIZ
 
     private fun scoreText(f: Map<String, String>): String {
         val obtained = f["obtained"].orEmpty()

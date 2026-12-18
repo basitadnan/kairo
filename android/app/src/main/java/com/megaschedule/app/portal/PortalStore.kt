@@ -28,6 +28,7 @@ object PortalStore {
         var lastSweepAt: Long = 0L,
         var lastSweepAttemptAt: Long = 0L,
         var recentChanges: List<ChangeEntry> = emptyList(),
+        var reminders: MutableMap<String, List<Int>> = LinkedHashMap(),
     )
 
     private const val FILE = "portal_state.json"
@@ -104,6 +105,13 @@ object PortalStore {
 
     fun recentChanges(): List<ChangeEntry> = synchronized(lock) { state.recentChanges }
 
+    fun reminders(): Map<String, List<Int>> = synchronized(lock) { LinkedHashMap(state.reminders) }
+
+    fun setReminders(map: Map<String, List<Int>>) = synchronized(lock) {
+        state.reminders = LinkedHashMap(map)
+        saveLocked()
+    }
+
     fun lastKeepAliveAt(): Long = synchronized(lock) { state.lastKeepAliveAt }
 
     fun lastSweepAt(): Long = synchronized(lock) { state.lastSweepAt }
@@ -158,6 +166,12 @@ object PortalStore {
                     ChangeEntry(o.optLong("at"), o.optString("text"))
                 }
             }
+            root.optJSONObject("reminders")?.let { rem ->
+                for (k in rem.keys()) {
+                    val arr = rem.optJSONArray(k) ?: continue
+                    s.reminders[k] = (0 until arr.length()).map { i -> arr.optInt(i) }
+                }
+            }
             s
         } catch (e: Exception) {
             State()
@@ -188,6 +202,11 @@ object PortalStore {
             root.put("lastSweepAttemptAt", state.lastSweepAttemptAt)
             root.put("recentChanges", JSONArray().apply {
                 state.recentChanges.forEach { put(JSONObject().put("at", it.at).put("text", it.text)) }
+            })
+            root.put("reminders", JSONObject().apply {
+                state.reminders.forEach { (k, stages) ->
+                    put(k, JSONArray().apply { stages.forEach { put(it) } })
+                }
             })
             val tmp = File(app.filesDir, "$FILE.tmp")
             tmp.writeText(root.toString(), Charsets.UTF_8)

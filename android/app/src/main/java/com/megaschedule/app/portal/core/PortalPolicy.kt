@@ -16,6 +16,7 @@ object PortalPolicy {
         Regex("^/Courses/SetCourse/\\d+$"),
         Regex("^/Attendance/Index$"),
         Regex("^/Assignments/Index$"),
+        Regex("^/Quizzes/Index$"),
         Regex("^/MarksSummary/Index$"),
     )
 

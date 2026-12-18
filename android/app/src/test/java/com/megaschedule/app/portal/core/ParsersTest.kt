@@ -99,8 +99,10 @@ class ParsersTest {
         assertEquals("Essay 1", data.rows[0].title)
         assertEquals("24/12/2026 11:59:00 PM", data.rows[0].dueDate)
         assertEquals("2026-12-24T23:59:00", data.rows[0].dueAt)
+        assertEquals("pending", data.rows[0].status)
         assertEquals("Presentation", data.rows[1].title)
         assertEquals("2027-01-05T09:00:00", data.rows[1].dueAt)
+        assertEquals("submitted", data.rows[1].status)
     }
 
     @Test
@@ -109,6 +111,10 @@ class ParsersTest {
         assertEquals("2026-12-24T12:05:00", AssignmentsParser.portalDateTimeIso("24/12/2026 12:05:00 PM"))
         assertEquals("2026-12-24T23:59:00", AssignmentsParser.portalDateTimeIso("24/12/2026 23:59"))
         assertEquals("2026-12-24T09:00:00", AssignmentsParser.portalDateTimeIso("12/24/2026 9:00:00 AM"))
+        // month-first when ambiguous, matching the portal's US-style datetimes
+        assertEquals("2027-01-05T09:00:00", AssignmentsParser.portalDateTimeIso("01/05/2027 9:00:00 AM"))
+        assertEquals("2026-12-05T23:59:00", AssignmentsParser.portalDateTimeIso("12/5/2026 11:59:00 PM"))
+        assertEquals("2026-09-15T09:00:00", AssignmentsParser.portalDateTimeIso("9/15/2026 9:00:00 AM"))
         assertEquals(null, AssignmentsParser.portalDateTimeIso(""))
         assertEquals(null, AssignmentsParser.portalDateTimeIso("—"))
         assertEquals(null, AssignmentsParser.portalDateTimeIso("32/13/2026 9:00:00 AM"))
@@ -122,6 +128,54 @@ class ParsersTest {
         assertTrue(data.rows[0].title.startsWith("x"))
         assertEquals("00/00/0000 00:00:00 xx", data.rows[0].dueDate)
         assertEquals("", data.rows[0].dueAt)
+        assertEquals("submitted", data.rows[0].status)
+    }
+
+    @Test
+    fun quizzesEmptyAndRealRedactedSample() {
+        assertEquals(ParseResult.Empty, QuizzesParser.parse(fixture("quizzes_empty_real_redacted.html")))
+        val data = (QuizzesParser.parse(fixture("quizzes_real_redacted.html")) as ParseResult.Data).value
+        assertEquals(4, data.rows.size)
+        assertTrue(data.rows.all { it.status == "attempted" })
+        assertTrue(data.rows[0].title.startsWith("x"))
+        assertEquals("", data.rows[0].dueAt) // redacted timestamps are not valid dates
+    }
+
+    @Test
+    fun quizzesUnattemptedRowIsAvailable() {
+        val html = """
+            <html><body><div class="table-responsive quiz_listing">
+              <table class="table"><tbody>
+                <tr>
+                  <td>0</td><td>Quiz 1</td>
+                  <td>12/15/2026 9:00:00 AM</td><td>12/22/2026 11:59:00 PM</td>
+                  <td>10</td><td>10 Minutes(1)</td>
+                  <td class="actions"><span class="notattempted">Not Attempted</span></td>
+                  <td class="actions"><a class="startquiz" href="/Quizzes/StartQuiz/1">Start</a></td>
+                </tr>
+                <tr>
+                  <td>1</td><td>Quiz 0</td>
+                  <td>9/15/2026 9:00:00 AM</td><td>9/20/2026 11:59:00 PM</td>
+                  <td>10</td><td>10 Minutes(1)</td>
+                  <td class="actions"><span class="attempted">Attempted</span></td>
+                  <td class="actions"><a class="startquiz" href="/Quizzes/GetAttemptedQuizDetails">Details</a></td>
+                </tr>
+              </tbody></table>
+            </div></body></html>
+        """.trimIndent()
+        val data = (QuizzesParser.parse(html) as ParseResult.Data).value
+        assertEquals(2, data.rows.size)
+        assertEquals("Quiz 1", data.rows[0].title)
+        assertEquals("available", data.rows[0].status)
+        assertEquals("2026-12-22T23:59:00", data.rows[0].dueAt)
+        assertEquals("attempted", data.rows[1].status)
+        assertEquals("2026-09-20T23:59:00", data.rows[1].dueAt)
+    }
+
+    @Test
+    fun quizPageMissingContainerIsBroken() {
+        val r = QuizzesParser.parse("<html><body><p>nothing here</p></body></html>")
+        assertEquals(BrokenReason.MISSING_CONTAINER, (r as ParseResult.Broken).reason)
     }
 
     @Test
@@ -231,6 +285,7 @@ class ParsersTest {
         assertTrue(PortalPolicy.isAllowedRequestPath("/Courses/SetCourse/123"))
         assertTrue(PortalPolicy.isAllowedRequestPath("/Attendance/Index"))
         assertTrue(PortalPolicy.isAllowedRequestPath("/Assignments/Index"))
+        assertTrue(PortalPolicy.isAllowedRequestPath("/Quizzes/Index"))
         assertTrue(PortalPolicy.isAllowedRequestPath("/MarksSummary/Index"))
 
         assertFalse(PortalPolicy.isAllowedRequestPath("/Courses/Index"))

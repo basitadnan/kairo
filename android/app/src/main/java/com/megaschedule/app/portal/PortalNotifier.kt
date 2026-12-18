@@ -13,6 +13,7 @@ import com.megaschedule.app.R
 import com.megaschedule.app.portal.core.AlertKind
 import com.megaschedule.app.portal.core.Change
 import com.megaschedule.app.portal.core.MachineEffect
+import com.megaschedule.app.portal.core.Reminder
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -104,6 +105,18 @@ object PortalNotifier {
             AlertKind.PAUSED -> "Portal monitor paused"
         }
         post(context, ID_ALERT, title, effect.message, pending)
+    }
+
+    /** One deadline nudge per record; later stages replace the same notification. */
+    fun notifyDeadline(context: Context, reminder: Reminder, text: String) {
+        val id = 7000 + (reminder.key.hashCode() and 0x3FF)
+        val open = PendingIntent.getActivity(
+            context,
+            id,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        post(context, id, reminder.courseName, text, open)
     }
 
     fun notifyChanges(context: Context, changes: List<Change>) {

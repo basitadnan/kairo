@@ -4,10 +4,11 @@ package com.megaschedule.app.portal.core
 enum class Page(val apiPath: String, val label: String) {
     ATTENDANCE("/Attendance/Index", "Attendance"),
     MARKS("/MarksSummary/Index", "Marks"),
-    ASSIGNMENTS("/Assignments/Index", "Assignments");
+    ASSIGNMENTS("/Assignments/Index", "Assignments"),
+    QUIZZES("/Quizzes/Index", "Quizzes");
 
     companion object {
-        val ORDERED: List<Page> = listOf(ATTENDANCE, MARKS, ASSIGNMENTS)
+        val ORDERED: List<Page> = listOf(ATTENDANCE, MARKS, ASSIGNMENTS, QUIZZES)
     }
 }
 
@@ -24,6 +25,7 @@ const val KIND_ATTENDANCE = "attendance"
 const val KIND_ATTENDANCE_SUMMARY = "attendance_summary"
 const val KIND_MARK = "mark"
 const val KIND_ASSIGNMENT = "assignment"
+const val KIND_QUIZ = "quiz"
 
 enum class BrokenReason {
     LOGIN_REDIRECT,
@@ -77,9 +79,14 @@ data class MarkRow(
 
 data class MarksData(val rows: List<MarkRow>)
 
-data class AssignmentRow(val title: String, val dueDate: String, val dueAt: String = "")
+data class AssignmentRow(val title: String, val dueDate: String, val dueAt: String = "", val status: String = "pending")
 
 data class AssignmentsData(val rows: List<AssignmentRow>)
+
+/** status: "available" (Start shown) or "attempted" (Details shown). */
+data class QuizRow(val title: String, val dueDate: String, val dueAt: String = "", val status: String = "available")
+
+data class QuizzesData(val rows: List<QuizRow>)
 
 /** Turns parsed page data into normalized diffable records. */
 object RecordMapper {
@@ -139,6 +146,20 @@ object RecordMapper {
                 "title" to r.title,
                 "due" to r.dueDate,
                 "dueAt" to r.dueAt,
+                "status" to r.status,
+            ),
+        )
+    }
+
+    fun quizzes(data: QuizzesData): List<PortalRecord> = data.rows.map { r ->
+        PortalRecord(
+            key = "quiz:${r.title}",
+            kind = KIND_QUIZ,
+            fields = linkedMapOf(
+                "title" to r.title,
+                "due" to r.dueDate,
+                "dueAt" to r.dueAt,
+                "status" to r.status,
             ),
         )
     }

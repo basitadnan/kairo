@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+ <head>
+  <meta charset="utf-8">
+  <title>CUOnline Student Portal</title>
+  <meta name="viewport">
+  <meta name="description">
+  <meta name="author"><!-- HTML5 shim, for IE6-8 support of HTML5 elements --> <!--[if lt IE 9]>
+    <script src="js/html5shiv.js"></script>
+    <![endif]--> <!-- Fav and touch icons -->
+  <link rel="apple-touch-icon-precomposed" sizes="144x144" href="/Content/img/apple-touch-icon-144-precomposed.png">
+  <link rel="apple-touch-icon-precomposed" sizes="114x114" href="/Content/img/apple-touch-icon-114-precomposed.png">
+  <link rel="apple-touch-icon-precomposed" sizes="72x72" href="/Content/img/apple-touch-icon-72-precomposed.png">
+  <link rel="apple-touch-icon-precomposed" href="/Content/img/apple-touch-icon-57-precomposed.png">
+  <link rel="shortcut icon" href="/Content/img/fav.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;0,6..72,500;1,6..72,300&amp;family=Playfair+Display:ital,wght@0,400;0,500;1,400&amp;family=Space+Grotesk:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="/Content/css/SisTheme.css" rel="stylesheet">
+  <link href="/Content/css/bootstrap.css" rel="stylesheet">
+  <link href="/Content/css/style.css" rel="stylesheet">
+  <link href="/Content/css/style_cuonline_portal.css" rel="stylesheet">
+  <link href="/Content/css/PortalShell.css" rel="stylesheet">
+  <link href="/Content/css/SisTheme.css?v=20261026a" rel="stylesheet">
+  <link href="/Content/css/PortalShell.css?v=20261103a" rel="stylesheet">
+  <link href="/Content/css/EmptyState.css?v=20260812d" rel="stylesheet">
+  <style>
+    /* Critical portal chrome — wins even if a bundle file is stale */
+    body.sis-portal-body:not(.sis-login-page) {
+        background: var(--bg, #EDF4F3) !important;
+        color: var(--ink, #0F2027);
+    }
+
+    body.sis-portal-body:not(.sis-login-page) .container,
+    body.sis-portal-body:not(.sis-login-page) .sis-portal-shell {
+        background: transparent !important;
+        background-image: none !important;
+        max-width: 1240px;
+        margin-left: auto;
+        margin-right: auto;
+    }
+
+    body.sis-portal-body:not(.sis-login-page) header.sis-portal-header {
+        background: var(--header-bg, linear-gradient(135deg, #0D6E68 0%, #0A5A55 55%, #0F2027 140%)) !important;
+        border-radius: 0 0 var(--r-lg, 20px) var(--r-lg, 20px);
+        box-shadow: var(--shadow-lg, 0 18px 44px -12px rgba(13, 110, 104, .22));
+        margin-bottom: 14px;
+        overflow: visible;
+        max-width: 100%;
+    }
+
+    @media (max-width: 991px) {
+        body.sis-portal-body:not(.sis-login-page) header .top_row .inner_row,
+        body.sis-portal-body:not(.sis-login-page) .sis-portal-topbar .inner_row {
+            display: grid !important;
+            grid-template-columns: minmax(0, 1fr) auto;
+            grid-template-areas: "logo theme" "welcome welcome";
+            align-items: center;
+            gap: 6px 10px;
+            padding: 8px 12px !important;
+        }
+
+        body.sis-portal-body:not(.sis-login-page) header .sis-portal-logo { grid-area: logo; min-width: 0; max-width: 100%; }
+        body.sis-portal-body:not(.sis-login-page) header .sis-portal-logo img { height: 38px !important; max-height: 38px !important; max-width: 100% !important; }
+        body.sis-portal-body:not(.sis-login-page) .sis-theme-mini { grid-area: theme; flex-wrap: nowrap; }
+        body.sis-portal-body:not(.sis-login-page) .sis-welcome-wrap { grid-area: welcome; width: 100%; text-align: center; }
+
+        body.sis-portal-body:not(.sis-login-page) header .logo_menu_row .inner_row {
+            display: grid !important;
+            grid-template-columns: auto minmax(0, 1fr) !important;
+            align-items: start;
+            gap: 10px;
+            padding: 8px 12px 12px !important;
+        }
+
+        body.sis-portal-body:not(.sis-login-page) header.sis-portal-header { overflow: visible; }
+        body.sis-portal-body:not(.sis-login-page) header .rounded_menu_boxes { display: none !important; }
+        body.sis-portal-body:not(.sis-login-page) header .sis-portal-photo { grid-column: 1; grid-row: 1; }
+        body.sis-portal-body:not(.sis-login-page) header .mobile_menu { display: flex !important; grid-column: 2; grid-row: 1; width: 100%; justify-content: flex-end; align-items: center; }
+    }
+
+    body.sis-portal-body:not(.sis-login-page) .main_body .content_area {
+        padding: 10px 10px 16px;
+        margin: 0;
+        border: 1px solid var(--line, #DCE8E6);
+        outline: none;
+        box-shadow: var(--shadow-sm, none);
+        border-radius: var(--r-lg, 20px);
+        background: var(--paper, #fff);
+        color: var(--ink, #0F2027);
+        min-height: 0;
+        min-width: 0;
+        max-width: 100%;
+        float: none !important;
+        display: flow-root;
+        overflow: visible;
+    }
+
+    body.sis-portal-body:not(.sis-login-page) .quiz_listing,
+    body.sis-portal-body:not(.sis-login-page) .table-responsive.quiz_listing {
+        float: none !important;
+        width: 100% !important;
+        max-width: 100%;
+        min-width: 0;
+        clear: both;
+        display: block !important;
+    }
+
+    body.sis-portal-body:not(.sis-login-page) #RegisteredCourses,
+    body.sis-portal-body:not(.sis-login-page) .sis-dash-card {
+        float: none !important;
+        width: 100% !important;
+        max-width: 100%;
+        min-width: 0;
+        height: auto !important;
+        overflow: hidden;
+        background: var(--paper, #fff) !important;
+    }
+
+    /* Dark-theme table contrast: kill Bootstrap #f9f9f9 stripes */
+    body.sis-portal-body:not(.sis-login-page) .content_area .table-striped > tbody > tr:nth-child(odd) > td,
+    body.sis-portal-body:not(.sis-login-page) .content_area .table-striped > tbody > tr:nth-child(odd) > th {
+        background-color: var(--paper-2, #F7FBFA) !important;
+        color: var(--ink, #0F2027) !important;
+    }
+
+    body.sis-portal-body:not(.sis-login-page) .content_area .table-striped > tbody > tr:nth-child(even) > td,
+    body.sis-portal-body:not(.sis-login-page) .content_area .table td {
+        color: var(--ink, #0F2027) !important;
+    }
+
+    body.sis-portal-body:not(.sis-login-page) .content_area .table-hover > tbody > tr:hover > td {
+        background-color: var(--tint-2, #F6EEDD) !important;
+        color: var(--ink, #0F2027) !important;
+    }
+
+    .main_body .content_area .title_search_area {
+        border-radius: 0;
+        border-bottom: 2px solid var(--accent, transparent);
+    }
+
+    .question_box h3 {
+        margin: 50px 0;
+        text-align: center;
+        font-size: 30px;
+    }
+
+    .sweet-alert > h2 {
+        font-size: 1.5rem !important;
+    }
+</style>
+ </head>
+ <body class="sis-portal-body">
+  <div class="container sis-portal-shell">
+   <header class="sis-portal-header">
+    <div class="row clearfix top_row sis-portal-topbar">
+     <div class="inner_row">
+      <div class="sis-portal-logo">
+       <a href="/Courses/Index" title="xxxxxxx xxxxxxxxxx xxxxxxxxx"> <img alt="xxxxxxx xxxxxxxxxx xxxxxxxxx" src="/xxxxxxx/xxx/xxxx_xxxx_xxxx.xxx"> </a>
+      </div>
+      <div class="column sis-welcome-wrap">
+       <span title="xxxxx xxxxx x/x/x xxxxx xxxxxx" class="label label-default label_without_bg sis-welcome"><b>xxxxxxx :</b>xxxx/xx00-xxx-000/xxx</span>
+      </div>
+      <div class="sis-theme-mini" role="group" aria-label="xxxxx">
+       <button type="button" class="sis-sw" data-t="mist" aria-label="xxxxxxxx xxxx" aria-pressed="false" onclick="xxxxxx xxxxxxxxxxx('xxxx', xxxx);"><span class="sis-chip c-mist"></span></button> <button type="button" class="sis-sw" data-t="blue" aria-label="xxxxxxxxxxxxx xxxx" aria-pressed="false" onclick="xxxxxx xxxxxxxxxxx('xxxx', xxxx);"><span class="sis-chip c-blue"></span></button> <button type="button" class="sis-sw" data-t="ivory" aria-label="xxxxx xxxxx" aria-pressed="false" onclick="xxxxxx xxxxxxxxxxx('xxxxx', xxxx);"><span class="sis-chip c-ivory"></span></button> <button type="button" class="sis-sw" data-t="sage" aria-label="xxxx xxxx" aria-pressed="false" onclick="xxxxxx xxxxxxxxxxx('xxxx', xxxx);"><span class="sis-chip c-sage"></span></button> <button type="button" class="sis-sw" data-t="indigo" aria-label="xxxxxx xxxxx" aria-pressed="false" onclick="xxxxxx xxxxxxxxxxx('xxxxxx', xxxx);"><span class="sis-chip c-indigo"></span></button> <button type="button" class="sis-sw" data-t="graphite" aria-label="xxxxxxxx" aria-pressed="false" onclick="xxxxxx xxxxxxxxxxx('xxxxxxxx', xxxx);"><span class="sis-chip c-graphite"></span></button>
+      </div>
+     </div>
+    </div>
+    <div class="row clearfix logo_menu_row">
+     <div class="inner_row">
+      <div class="col-md-10 column rounded_menu_boxes">
+       <ul>
+        <li><a title="xxxx" style="" class="home sis-nav-ico sis-nav-ico-dashboard" id="Dash_Board" href="/Courses/Index">xxxxxxxxx</a><span></span></li>
+        <li><a title="xxxxxx xxxxxxxxxxxx xxxx" style="" class="regCard sis-nav-ico sis-nav-ico-regcard" id="Registration_Card" href="/RegistrationCard/Index">xxxxxxxxxxxx xxxx</a><span></span></li>
+        <li><a title="xxxxxxx xx xxxx" style="" class="sis-nav-ico sis-nav-ico-studentcard" id="Student_Card" href="/StudentCard/Index">xxxxxxx xxxx</a><span></span></li>
+        <li><a title="xxxxxxx xxxx" class="fees sis-nav-ico sis-nav-ico-fees" id="Fees" href="/Fees/Index">xxxx</a><span></span></li>
+        <li><a title="xxxxxx xxxx" style="" class="marks sis-nav-ico sis-nav-ico-results" id="Result_Card" href="/ResultCard/Index">xxxxxx xxxx</a><span></span></li>
+        <li><a title="xx xxxxxxx" style="" class="attndnce sis-nav-ico sis-nav-ico-profile" id="My_Profile" href="/Profile/Index">xxxxxxx</a><span></span></li>
+        <li><a title="xxxxxx" style="" class="marks sis-nav-ico sis-nav-ico-survey" id="My_Survey" href="/SurveyLink/index">xxxxxx</a><span></span></li>
+        <li><a title="xxxxxxxxx" style="" class="attndnce sis-nav-ico sis-nav-ico-clearance" href="/Clearance/Index" id="clearance">xxxxxxxxx</a><span></span></li>
+        <li><a title="xxxxxxxxxx" style="" class="regCard sis-nav-ico sis-nav-ico-sos" href="/StudentSoS/Index" id="SoS">xxx</a><span></span></li>
+        <li>
+         <form id="synopsisForm" method="post" action="xxxxx://xx0.xxxxxxx.xxx.xx/xxx/xxxxxxxxxxxx" target="_blank">
+          <input name="uid" hidden type="text"> <input name="pwd" hidden type="password"> <button hidden type="submit">xxx</button>
+         </form><a title="xxxxxxxx" style="" class="synopsis" onclick="xxxxxxxx.xxxxxxxxxxxxxx('xxxxxxxxxxxx').xxxxxx();" target="_blank" id="Synopsis">xxx</a><span></span></li>
+        <li><a title="xxxxxxx xxxx xxxxxxx" style="" class="aps sis-nav-ico sis-nav-ico-aps" href="/APS/Index" id="APS">xxxx</a><span></span></li>
+        <li><a title="xxxxxx" class="reports sis-nav-ico sis-nav-ico-logout" id="Sign_Out" href="/Login/Sign_out">xxxxxx</a><span></span></li>
+       </ul>
+      </div>
+      <div class="col-md-2 column sis-portal-photo">
+       <div id="divImageHolder" class="StudentPicture">
+       </div>
+      </div>
+      <div class="col-md-9 column mobile_menu">
+       <button type="button" class="sis-nav-toggle" aria-label="xxxx xxxx" aria-expanded="false" aria-controls="sisMobileNav"> <span class="sis-nav-toggle-bars" aria-hidden="true"></span> <span class="sis-nav-toggle-label">xxxx</span> </button>
+       <div id="sisMobileNav" class="sis-mobile-nav" aria-hidden="true">
+        <div class="sis-mobile-nav-backdrop"></div>
+        <nav class="sis-mobile-nav-sheet" aria-label="xxxxxxx xxxx">
+         <div class="sis-mobile-nav-head">
+          <span>xxxx</span> <button type="button" class="sis-mobile-nav-close" aria-label="xxxxx xxxx"></button>
+         </div>
+         <ul class="sis-mobile-nav-list">
+          <li><a id="DashBoard" style="" class="sis-nav-ico sis-nav-ico-dashboard" href="/Courses/Index">xxxxxxxxx</a></li>
+          <li><a id="RegistrationCard" style="" class="sis-nav-ico sis-nav-ico-regcard" href="/RegistrationCard/Index">xxxxxxxxxxxx xxxx</a></li>
+          <li><a title="xxxxxxx xx xxxx" style="" class="sis-nav-ico sis-nav-ico-studentcard" id="Student_Card" href="/StudentCard/Index">xxxxxxx xxxx</a><span></span></li>
+          <li><a id="Fees" class="sis-nav-ico sis-nav-ico-fees" href="/Fees/Index">xxxx</a></li>
+          <li><a id="ResultCard" style="" class="sis-nav-ico sis-nav-ico-results" href="/ResultCard/Index">xxxxxx xxxx</a></li>
+          <li><a id="MyProfile" style="" class="sis-nav-ico sis-nav-ico-profile" href="/Profile/Index">xxxxxxx</a></li>
+          <li><a id="survey" class="sis-nav-ico sis-nav-ico-survey" href="/SurveyLink/index">xxxxxx</a></li>
+          <li><a id="Clearance" style="" class="sis-nav-ico sis-nav-ico-clearance" href="/Clearance/Index">xxxxxxxxx</a></li>
+          <li><a id="StudentSoS" style="" class="sis-nav-ico sis-nav-ico-sos" href="/StudentSoS/Index">xxx</a></li>
+          <li><a title="xxxxxxx xxxx xxxxxxx" style="" class="aps sis-nav-ico sis-nav-ico-aps" href="/APS/Index" id="APS">xxxx</a><span></span></li>
+          <li><a id="SignOut" class="sis-nav-ico sis-nav-ico-logout" href="/Login/Sign_out">xxxxxx</a></li>
+         </ul>
+        </nav>
+       </div>
+      </div>
+     </div>
+    </div>
+    <div style="" class="row clearfix page_title_row">
+     <div class="inner_row ">
+      <div class="col-md-4 column page_title_container">
+       <h3 style="padding: 15px 0;">xxxxxxxxxxxx xx xxxxxxxxxx</h3>
+       <h5>xxxxxx xxxx : xxx000 &nbsp;&nbsp; xxxxxx xxxxx : 0</h5>
+       <h5 class="teachername">xxxxxxx : xx. xxxxxx xxxxx</h5>
+      </div>
+      <div class="col-md-8 column circuled_menu_boxes">
+       <ul class="pull-right">
+        <li id="id_course_announcements"><a title="xxxxxxxxxxxxx" class="course_announcements" href="/Announcements/Index">xxxxxx xxxxxxxxxxxx</a></li>
+        <li id="id_Attendance"><a title="xxxxxxxxxx" class="attendance" href="/Attendance/Index">xxxxxxxxxx</a></li>
+        <li id="id_marks_summary"><a title="xxxxx xxxxxxx" class="marks_summary" href="/MarksSummary/Index">xxxxx xxxxxxx</a></li>
+        <li id="id_learning_resources"><a title="xxxxxxxx xxxxxxxxx" class="learning_resources" href="/LearningResources/Index">xxxxxxxx xxxxxxxxx</a></li>
+        <li id="id_assigments"><a title="Assignments" class="assigments" href="/Assignments/Index"> Assignments </a></li>
+        <li id="id_mdb"><a title="xxx" class="mdb" href="/MDB/Index">xxx</a></li>
+        <li id="id_gdb"><a title="xxx" class="gdb" href="/GDB/Index">xxx</a></li>
+        <li id="id_quizzes"><a title="Quizzes" class="quizzes" href="/Quizzes/Index"> Quizzes </a></li>
+        <li id="id_lecture_content"><a title="xxxxxxx xxxxxxxx" class="live_sessions" href="/LectureContents/Index">xxxxxxx xxxxxxxx</a></li>
+        <li id="id_course_information"><a title="xxxxxx xxxxxxxxxxx" class="course_information" href="/CourseInformation/Index">xxxxxx xxxxxxxxxxx</a></li>
+       </ul>
+      </div>
+     </div>
+    </div>
+   </header>
+   <div class="main_body">
+    <div class="content_area">
+     <div class="table-responsive quiz_listing">
+      <p class="sis-empty-inline is-warn " role="status"><strong>No quizzes available</strong> <span>xxxx xxxxxxxxxxx xxxxx xxx xx xxxxxx xxx xxxx xxxxxx.</span></p>
+     </div>
+    </div>
+   </div>
+   <footer class="sis-portal-footer">
+    <div class="col-md-12 column footer_menu">
+     <div title="xxxxxxxx xxxxxxx xxxxxx xxxxxx xxxxxxx xxxxxx 0.0" class="inner_row">
+      <p><a href="http://itscomsats.com/" target="_blank">xxxxxxxx</a>· xxxxxxxxx xxxx © xxxxxxx xxxxxxxxxx</p>
+     </div>
+    </div>
+   </footer>
+  </div>
+ </body>
+</html>

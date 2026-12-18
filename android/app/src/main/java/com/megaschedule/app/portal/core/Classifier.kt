@@ -51,6 +51,7 @@ object Classifier {
             Page.ATTENDANCE -> map(AttendanceParser.parse(body)) { RecordMapper.attendance(it) }
             Page.MARKS -> map(MarksParser.parse(body)) { RecordMapper.marks(it) }
             Page.ASSIGNMENTS -> map(AssignmentsParser.parse(body)) { RecordMapper.assignments(it) }
+            Page.QUIZZES -> map(QuizzesParser.parse(body)) { RecordMapper.quizzes(it) }
         }
     }
 

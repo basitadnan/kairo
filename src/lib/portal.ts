@@ -16,7 +16,7 @@ import {
 } from './portalImport'
 import { COURSE_COLORS, type Course } from './types'
 
-export type PortalPage = 'ATTENDANCE' | 'MARKS' | 'ASSIGNMENTS'
+export type PortalPage = 'ATTENDANCE' | 'MARKS' | 'ASSIGNMENTS' | 'QUIZZES'
 export type PortalHealth =
   | 'CONNECTED'
   | 'CHECKING'
@@ -124,9 +124,11 @@ export const PORTAL_PAGES: { page: PortalPage; label: string }[] = [
   { page: 'ATTENDANCE', label: 'Attendance' },
   { page: 'MARKS', label: 'Marks' },
   { page: 'ASSIGNMENTS', label: 'Assignments' },
+  { page: 'QUIZZES', label: 'Quizzes' },
 ]
 
 const IMPORTED_ASSIGNMENTS_KEY = 'portal-imported-assignments'
+const IMPORTED_TASKS_KEY = 'portal-imported-tasks'
 const IMPORTED_MARKS_KEY = 'portal-imported-marks'
 const IMPORTED_COURSES_KEY = 'portal-imported-courses'
 const IMPORTED_CREDITS_KEY = 'portal-credits-defaulted'
@@ -154,6 +156,17 @@ function readJson(key: string, fallback: unknown): unknown {
 function readImportedAssignments(): string[] {
   const parsed = readJson(IMPORTED_ASSIGNMENTS_KEY, [])
   return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []
+}
+
+function readImportedTasks(): Record<string, string> {
+  const parsed = readJson(IMPORTED_TASKS_KEY, {})
+  const out: Record<string, string> = {}
+  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof v === 'string' && v) out[k] = v
+    }
+  }
+  return out
 }
 
 function readManagedMarks(): Record<string, number> {
@@ -362,36 +375,57 @@ async function ensurePortalCourses(status: PortalStatus, byName: Map<string, Cou
 }
 
 /**
- * Copy new portal assignments into Kairo's local Tasks.
- * Marks each (course, record) key once in localStorage so removals from the
- * portal never delete the task and repeat poll cycles never duplicate it.
+ * Copy new portal assignments and quizzes into Kairo's local Tasks.
+ * Each (course, record) key maps to the task it created in localStorage, so
+ * removals from the portal never delete the task and repeat poll cycles never
+ * duplicate it. When the portal later shows an assignment submitted or a quiz
+ * attempted, the imported task is ticked done automatically.
  */
 async function importAssignments(status: PortalStatus, byName: Map<string, Course>): Promise<number> {
-  const seen = new Set(readImportedAssignments())
+  const legacySeen = new Set(readImportedAssignments())
+  const tasks = readImportedTasks()
   let added = 0
+  let dirty = false
   for (const c of status.courses) {
     const local = byName.get(normalizeCourseName(c.name))
-    for (const rec of c.data.ASSIGNMENTS ?? []) {
-      if (rec.kind !== 'assignment') continue
-      const id = `${c.id}|${rec.key}`
-      if (seen.has(id)) continue
-      const title = (rec.fields.title || '').trim() || 'CUOnline assignment'
-      const due = (rec.fields.due || '').trim()
-      const dueAtText = (rec.fields.dueAt || due).trim()
-      const parsed = dueAtText ? Date.parse(dueAtText) : NaN
-      await putNew(db.assignments, {
-        title,
-        courseId: local?.id,
-        dueAt: Number.isFinite(parsed) ? parsed : undefined,
-        priority: 'med',
-        status: 'todo',
-        notes: `Added from CUOnline${due ? ` — due ${due}` : ''}`,
-      })
-      seen.add(id)
-      added++
+    for (const [page, kind] of [
+      ['ASSIGNMENTS', 'assignment'],
+      ['QUIZZES', 'quiz'],
+    ] as const) {
+      for (const rec of c.data[page] ?? []) {
+        if (rec.kind !== kind) continue
+        const idKey = `${c.id}|${rec.key}`
+        const done = kind === 'quiz' ? rec.fields.status === 'attempted' : rec.fields.status === 'submitted'
+        const taskId = tasks[idKey]
+        if (taskId) {
+          if (!done) continue
+          const existing = await db.assignments.get(taskId)
+          if (existing && !existing.deleted && existing.status !== 'done') {
+            await putUpdate(db.assignments, taskId, { status: 'done' })
+          }
+          continue
+        }
+        if (legacySeen.has(idKey)) continue // imported before task ids were tracked; leave it be
+        const title =
+          (rec.fields.title || '').trim() || (kind === 'quiz' ? 'CUOnline quiz' : 'CUOnline assignment')
+        const due = (rec.fields.due || '').trim()
+        const dueAtText = (rec.fields.dueAt || due).trim()
+        const parsed = dueAtText ? Date.parse(dueAtText) : NaN
+        const created = await putNew(db.assignments, {
+          title,
+          courseId: local?.id,
+          dueAt: Number.isFinite(parsed) ? parsed : undefined,
+          priority: 'med',
+          status: done ? 'done' : 'todo',
+          notes: `Added from CUOnline${kind === 'quiz' ? ' (Quiz)' : ''}${due ? ` — due ${due}` : ''}`,
+        })
+        tasks[idKey] = created.id
+        dirty = true
+        added++
+      }
     }
   }
-  if (added > 0) localStorage.setItem(IMPORTED_ASSIGNMENTS_KEY, JSON.stringify([...seen]))
+  if (dirty) localStorage.setItem(IMPORTED_TASKS_KEY, JSON.stringify(tasks))
   return added
 }
 

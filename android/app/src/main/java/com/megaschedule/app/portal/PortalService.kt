@@ -92,6 +92,7 @@ class PortalService : Service() {
             }
             backoffUntil = if (outcome.backoffMs > 0) System.currentTimeMillis() + outcome.backoffMs else 0L
         }
+        PortalReminders.check(this)
         updateOngoing(cfg)
         scheduleNext()
     }
@@ -111,6 +112,7 @@ class PortalService : Service() {
             return
         }
         backoffUntil = if (outcome.backoffMs > 0) System.currentTimeMillis() + outcome.backoffMs else 0L
+        PortalReminders.check(this)
         updateOngoing(PortalSettings.load(this))
         scheduleNext()
     }

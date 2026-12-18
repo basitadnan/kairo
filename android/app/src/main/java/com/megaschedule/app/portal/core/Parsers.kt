@@ -210,7 +210,9 @@ object AssignmentsParser {
             if (title.isEmpty()) return ParseResult.Broken(BrokenReason.UNKNOWN_SHAPE, "assignment row has empty title")
             // Portal columns: #, title, posted date, due date, weight, type, actions, submitted.
             val due = tr.select("td.asg-muted").getOrNull(1)?.let { norm(it.text()) }.orEmpty()
-            rows += AssignmentRow(title, due, portalDateTimeIso(due).orEmpty())
+            // Submitted rows show span.asg-done ("Submitted"); open ones offer an upload action instead.
+            val submitted = tr.selectFirst("span.asg-done") != null
+            rows += AssignmentRow(title, due, portalDateTimeIso(due).orEmpty(), if (submitted) "submitted" else "pending")
         }
         if (rows.isEmpty()) return ParseResult.Empty
         return ParseResult.Data(AssignmentsData(rows))
@@ -235,7 +237,7 @@ object AssignmentsParser {
         when {
             a > 12 && b <= 12 -> { day = a; month = b }
             b > 12 && a <= 12 -> { day = b; month = a }
-            else -> { day = a; month = b }
+            else -> { month = a; day = b } // month-first, matching the portal's US-style datetimes
         }
         if (month !in 1..12 || day !in 1..31 || minute !in 0..59 || second !in 0..59) return null
         if (meridiem == "AM" || meridiem == "PM") {
@@ -244,5 +246,49 @@ object AssignmentsParser {
             if (meridiem == "PM" && hour < 12) hour += 12
         } else if (hour !in 0..23) return null
         return "%04d-%02d-%02dT%02d:%02d:%02d".format(year, month, day, hour, minute, second)
+    }
+}
+
+/**
+ * Quizzes page (/Quizzes/Index): a table inside div.quiz_listing, or a
+ * "No quizzes available" inline empty state. Columns: #, Topic, start, end,
+ * total marks, duration/attempts, status, action. Attempted quizzes show
+ * span.attempted and link to GetAttemptedQuizDetails; unattempted ones show a
+ * Start action instead.
+ */
+object QuizzesParser {
+    private val EMPTY_PHRASE = Regex("no quizzes", RegexOption.IGNORE_CASE)
+
+    fun parse(html: String): ParseResult<QuizzesData> {
+        val doc = Jsoup.parse(html)
+        val wrap = doc.selectFirst("div.quiz_listing")
+            ?: return ParseResult.Broken(BrokenReason.MISSING_CONTAINER, "no div.quiz_listing")
+        val empty = wrap.selectFirst("p.sis-empty-inline")
+        if (empty != null) {
+            val text = norm(empty.text())
+            if (EMPTY_PHRASE.containsMatchIn(text)) return ParseResult.Empty
+            return ParseResult.Broken(BrokenReason.UNKNOWN_SHAPE, "unrecognized empty-state message")
+        }
+        val table = wrap.selectFirst("table")
+            ?: return ParseResult.Broken(BrokenReason.UNKNOWN_SHAPE, "no quiz table")
+        val body = table.selectFirst("tbody") ?: return ParseResult.Empty
+        val rows = ArrayList<QuizRow>()
+        for (tr in body.children().toList().filter { it.tagName() == "tr" }) {
+            val tds = tr.children().toList().filter { it.tagName() == "td" }
+            if (tds.size < 4) return ParseResult.Broken(BrokenReason.UNKNOWN_SHAPE, "quiz row has ${tds.size} cells")
+            val title = norm(tds[1].text())
+            if (title.isEmpty()) return ParseResult.Broken(BrokenReason.UNKNOWN_SHAPE, "quiz row has empty topic")
+            val end = norm(tds[3].text())
+            val attempted = tr.selectFirst("span.attempted") != null ||
+                tr.select("a").any { it.attr("href").contains("AttemptedQuiz", ignoreCase = true) }
+            rows += QuizRow(
+                title = title,
+                dueDate = end,
+                dueAt = AssignmentsParser.portalDateTimeIso(end).orEmpty(),
+                status = if (attempted) "attempted" else "available",
+            )
+        }
+        if (rows.isEmpty()) return ParseResult.Empty
+        return ParseResult.Data(QuizzesData(rows))
     }
 }

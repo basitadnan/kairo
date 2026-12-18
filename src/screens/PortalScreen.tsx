@@ -54,6 +54,13 @@ const CHECK_LABEL: Record<PortalCheck['state'], string> = {
   BROKEN: 'Broken',
 }
 
+const TASK_STATUS: Record<string, { label: string; tone: Tone }> = {
+  submitted: { label: 'Submitted', tone: 'green' },
+  pending: { label: 'Pending', tone: 'yellow' },
+  attempted: { label: 'Done', tone: 'green' },
+  available: { label: 'Open', tone: 'yellow' },
+}
+
 const STATUS_TONE: Record<string, Tone> = {
   present: 'green',
   absent: 'red',
@@ -101,6 +108,7 @@ function PageBlock({ course, page, label }: { course: PortalCourseStatus; page: 
     else markSections.push({ section, rows: [r] })
   }
   const assignments = (records ?? []).filter((r) => r.kind === 'assignment')
+  const quizzes = (records ?? []).filter((r) => r.kind === 'quiz')
   const attendanceRows = (records ?? []).filter((r) => r.kind === 'attendance')
 
   return (
@@ -180,7 +188,32 @@ function PageBlock({ course, page, label }: { course: PortalCourseStatus; page: 
           {assignments.map((r) => (
             <li key={r.key} className="flex items-start justify-between gap-3 text-xs">
               <span className="min-w-0 text-ink-2">{r.fields.title || 'Assignment'}</span>
-              {r.fields.due && <span className="shrink-0 font-mono text-[11px] text-ink-3">{r.fields.due}</span>}
+              <span className="flex shrink-0 items-center gap-2">
+                {r.fields.status && (
+                  <Chip color={TASK_STATUS[r.fields.status]?.tone ?? 'neutral'}>
+                    {TASK_STATUS[r.fields.status]?.label ?? r.fields.status}
+                  </Chip>
+                )}
+                {r.fields.due && <span className="font-mono text-[11px] text-ink-3">{r.fields.due}</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {page === 'QUIZZES' && quizzes.length > 0 && (
+        <ul className="mt-2 space-y-1.5">
+          {quizzes.map((r) => (
+            <li key={r.key} className="flex items-start justify-between gap-3 text-xs">
+              <span className="min-w-0 text-ink-2">{r.fields.title || 'Quiz'}</span>
+              <span className="flex shrink-0 items-center gap-2">
+                {r.fields.status && (
+                  <Chip color={TASK_STATUS[r.fields.status]?.tone ?? 'neutral'}>
+                    {TASK_STATUS[r.fields.status]?.label ?? r.fields.status}
+                  </Chip>
+                )}
+                {r.fields.due && <span className="font-mono text-[11px] text-ink-3">{r.fields.due}</span>}
+              </span>
             </li>
           ))}
         </ul>
@@ -190,12 +223,19 @@ function PageBlock({ course, page, label }: { course: PortalCourseStatus; page: 
         <p className="mt-1.5 text-xs text-ink-3">
           {page === 'ASSIGNMENTS'
             ? 'No assignments posted yet.'
-            : page === 'MARKS'
-              ? 'No marks posted yet.'
-              : 'No attendance recorded yet.'}
+            : page === 'QUIZZES'
+              ? 'No quizzes posted yet.'
+              : page === 'MARKS'
+                ? 'No marks posted yet.'
+                : 'No attendance recorded yet.'}
         </p>
       )}
-      {check?.state === 'HAS_DATA' && !hasList && summaries.length === 0 && markSections.length === 0 && assignments.length === 0 && (
+      {check?.state === 'HAS_DATA' &&
+        !hasList &&
+        summaries.length === 0 &&
+        markSections.length === 0 &&
+        assignments.length === 0 &&
+        quizzes.length === 0 && (
         <p className="mt-1.5 text-xs text-ink-3">Records found but nothing to show.</p>
       )}
     </div>

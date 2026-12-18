@@ -29,8 +29,12 @@ class DiffTest {
         "section" to section, "title" to title, "obtained" to obtained, "total" to total, "date" to "Mon, 01 January 2026",
     )
 
-    private fun assignment(title: String, due: String) = rec(
-        "assignment:$title|$due", KIND_ASSIGNMENT, "title" to title, "due" to due,
+    private fun assignment(title: String, due: String, status: String = "pending") = rec(
+        "assignment:$title|$due", KIND_ASSIGNMENT, "title" to title, "due" to due, "status" to status,
+    )
+
+    private fun quiz(title: String, due: String, status: String = "available") = rec(
+        "quiz:$title", KIND_QUIZ, "title" to title, "due" to due, "status" to status,
     )
 
     @Test
@@ -148,14 +152,26 @@ class DiffTest {
     }
 
     @Test
-    fun assignmentRemovalAlsoRequiresTwoSweeps() {
+    fun assignmentDisappearingAfterDeadlineIsSilent() {
         val a = assignment("Lab 3", "20 Dec 2026")
         val first = DiffEngine.diff(Page.ASSIGNMENTS, course, listOf(a), emptyList(), emptyMap())
         assertTrue(first.changes.isEmpty())
+        assertTrue(first.pendingRemovals.isEmpty())
         val second = DiffEngine.diff(Page.ASSIGNMENTS, course, emptyList(), emptyList(), first.pendingRemovals)
-        assertEquals(1, second.changes.size)
-        assertEquals(ChangeKind.REMOVAL, second.changes[0].kind)
-        assertTrue(second.changes[0].message.contains("Lab 3"))
+        assertTrue(second.changes.isEmpty())
+    }
+
+    @Test
+    fun newQuizEmitsChangeAndAttemptIsSilent() {
+        val q = quiz("Quiz 2", "24/12/2026 11:59:00 PM")
+        val added = DiffEngine.diff(Page.QUIZZES, course, emptyList(), listOf(q), emptyMap())
+        assertEquals(1, added.changes.size)
+        assertEquals(ChangeKind.NEW_QUIZ, added.changes[0].kind)
+        assertEquals("New quiz: Quiz 2 (due 24/12/2026 11:59:00 PM)", added.changes[0].message)
+
+        val attempted = quiz("Quiz 2", "24/12/2026 11:59:00 PM", status = "attempted")
+        val flipped = DiffEngine.diff(Page.QUIZZES, course, listOf(q), listOf(attempted), emptyMap())
+        assertTrue(flipped.changes.isEmpty())
     }
 
     @Test

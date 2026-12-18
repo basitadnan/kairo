@@ -106,7 +106,11 @@ export function TasksScreen() {
                     >
                       {a.title}
                     </button>
-                    {course && <Chip color={course.color} className="hidden sm:inline-flex">{course.code || course.name}</Chip>}
+                    {course && (
+                      <Chip color={course.color} className="shrink-0">
+                        <span className="max-w-[7.5rem] truncate">{course.code || course.name}</span>
+                      </Chip>
+                    )}
                     <Chip color={PRIORITY_COLOR[a.priority]}>{a.priority}</Chip>
                     <span className="w-[104px] shrink-0 text-right font-mono text-xs text-ink-2">
                       {a.dueAt ? relativeDue(a.dueAt) : ''}
@@ -122,24 +126,32 @@ export function TasksScreen() {
           <section>
             <SectionHeader title="Completed" hint={`${done.length}`} />
             <Card className="mt-3 divide-y divide-line">
-              {done.slice(0, 20).map((a) => (
-                <div key={a.id} className="flex items-center gap-3 px-5 py-3">
-                  <button
-                    aria-label="Reopen"
-                    onClick={() => toggle(a.id, 'todo')}
-                    className="grid h-[18px] w-[18px] shrink-0 cursor-pointer place-items-center rounded-full bg-accent text-on-accent transition-transform duration-200 hover:scale-105"
-                  >
-                    <Check size={11} weight="bold" aria-hidden />
-                  </button>
-                  <button
-                    onClick={() => setEditing(a)}
-                    className="min-w-0 flex-1 cursor-pointer truncate text-left text-sm text-ink-3 line-through transition-colors duration-150 hover:text-ink"
-                    title="Edit task"
-                  >
-                    {a.title}
-                  </button>
-                </div>
-              ))}
+              {done.slice(0, 20).map((a) => {
+                const course = courseOf(liveCourses, a.courseId)
+                return (
+                  <div key={a.id} className="flex items-center gap-3 px-5 py-3">
+                    <button
+                      aria-label="Reopen"
+                      onClick={() => toggle(a.id, 'todo')}
+                      className="grid h-[18px] w-[18px] shrink-0 cursor-pointer place-items-center rounded-full bg-accent text-on-accent transition-transform duration-200 hover:scale-105"
+                    >
+                      <Check size={11} weight="bold" aria-hidden />
+                    </button>
+                    <button
+                      onClick={() => setEditing(a)}
+                      className="min-w-0 flex-1 cursor-pointer truncate text-left text-sm text-ink-3 line-through transition-colors duration-150 hover:text-ink"
+                      title="Edit task"
+                    >
+                      {a.title}
+                    </button>
+                    {course && (
+                      <Chip color={course.color} className="shrink-0 no-underline">
+                        <span className="max-w-[7.5rem] truncate">{course.code || course.name}</span>
+                      </Chip>
+                    )}
+                  </div>
+                )
+              })}
             </Card>
           </section>
         )}
